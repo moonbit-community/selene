@@ -32,7 +32,8 @@ test "a reusable bundle spawns directly into the final table" {
 }
 
 ///|
-test "panic a spawn bundle rejects a repeated component across layouts" {
+#panic
+test "a spawn bundle rejects a repeated component across layouts" {
   let world = World()
   let a : ComponentStore[Int32] = ComponentStore(world)
   let b : ComponentStore[Int32] = ComponentStore(world)
@@ -41,7 +42,8 @@ test "panic a spawn bundle rejects a repeated component across layouts" {
 }
 
 ///|
-test "panic a spawn bundle cannot allocate an entity in a foreign world" {
+#panic
+test "a spawn bundle cannot allocate an entity in a foreign world" {
   let world = World()
   let other = World()
   let store : ComponentStore[Int32] = ComponentStore(world)
@@ -49,7 +51,8 @@ test "panic a spawn bundle cannot allocate an entity in a foreign world" {
 }
 
 ///|
-test "panic a spawn draft rejects duplicate columns" {
+#panic
+test "a spawn draft rejects duplicate columns" {
   let world = World()
   let store : ComponentStore[Int32] = ComponentStore(world)
   let draft = commands(world).draft()
@@ -58,7 +61,8 @@ test "panic a spawn draft rejects duplicate columns" {
 }
 
 ///|
-test "panic a spawn draft cannot spawn twice" {
+#panic
+test "a spawn draft cannot spawn twice" {
   let world = World()
   let draft = commands(world).draft()
   ignore(draft.spawn())

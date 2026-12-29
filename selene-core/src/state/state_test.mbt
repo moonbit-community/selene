@@ -79,7 +79,8 @@ test "static setters request changes only in the scheduled World" {
 }
 
 ///|
-test "panic static setter requires an active World" {
+#panic
+test "static setter requires an active World" {
   let previous = @ecs.current_world()
   defer (match previous {
     Some(world) => @ecs.set_current_world(world)
@@ -209,12 +210,14 @@ test "transition execution rejects reentry and query-time execution" {
 }
 
 ///|
-test "panic reading an uninitialized state fails" {
+#panic
+test "reading an uninitialized state fails" {
   ignore(phase(World()))
 }
 
 ///|
-test "panic requesting an uninitialized state fails" {
+#panic
+test "requesting an uninitialized state fails" {
   @state.set_next(World(), Phase::Playing)
 }
 

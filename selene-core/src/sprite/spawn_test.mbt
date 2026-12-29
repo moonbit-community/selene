@@ -80,7 +80,8 @@ test "typed spawn can queue an entity from a query" {
 }
 
 ///|
-test "panic typed spawn rejects duplicate component columns" {
+#panic
+test "typed spawn rejects duplicate component columns" {
   let world = @ecs.World()
   let sprite = @sprite.Sprite()
   ignore(@ecs_test.spawn(world, (sprite, sprite)))
