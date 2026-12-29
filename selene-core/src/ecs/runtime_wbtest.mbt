@@ -41,7 +41,7 @@ fn EntityWorldStore::spawn(
 ) -> Entity {
   let entity = self.allocate(world_id, Alive)
   self.archetypes.slots[entity.slot].materialized = true
-  self.all_entities.add(entity)
+  self.all_entities.insert(entity)
   self.alive_count += 1
   entity
 }

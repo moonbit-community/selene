@@ -15,6 +15,7 @@
 ///|
 /// A local pose and its world-space result for the current propagation pass.
 #selene.component
+#warnings("-pub_struct_all_private")
 pub struct Spatial {
   priv mut pose : Transform
   priv mut global : GlobalTransform

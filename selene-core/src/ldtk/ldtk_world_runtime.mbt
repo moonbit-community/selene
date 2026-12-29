@@ -351,7 +351,7 @@ fn ldtk_spawn_level_entity(
   @ecs.commands(world).add(_ => {
     guard level_entity.is_valid_in(world) else { return }
     ldtk_level_event_bus.trigger(Spawned(indexed.level.iid), Some(level_entity))
-    ldtk_pending_transformed_level_iids().add(indexed.level.iid)
+    ldtk_pending_transformed_level_iids().insert(indexed.level.iid)
   })
   level_entity
 }

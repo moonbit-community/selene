@@ -209,7 +209,7 @@ fn queue_entity_spawn(
     initialize(entity)
     store.link_child(entity, parent)
     slot.materialized = true
-    store.all_entities.add(entity)
+    store.all_entities.insert(entity)
     if parent is None || (parent is Some(parent) && store.is_alive(parent)) {
       slot.state = Some(Alive)
       store.archetypes.set_active(entity, true)

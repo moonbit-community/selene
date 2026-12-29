@@ -124,7 +124,7 @@ pub fn next_deterministic_f64() -> Double {
 fn[T : Hash + Eq] copy_set(source : Set[T]) -> Set[T] {
   let out = Set([])
   for item in source {
-    out.add(item)
+    out.insert(item)
   }
   out
 }
@@ -196,7 +196,7 @@ pub fn clear_queued_inputs() -> Unit {
 pub fn queue_input_event(event : InputInjectionEvent) -> Unit {
   let staged = staged_snapshot()
   match event {
-    KeyDown(code) => staged.pressed_keys.add(code)
+    KeyDown(code) => staged.pressed_keys.insert(code)
     KeyUp(code) => staged.pressed_keys.remove(code)
     MouseMove(position) => {
       staged.mouse_relative_delta = None
@@ -209,13 +209,13 @@ pub fn queue_input_event(event : InputInjectionEvent) -> Unit {
     MouseMiddle(pressed) => staged.mouse.middle_button = pressed
     GamepadConnected(gamepad, connected) =>
       if connected {
-        staged.connected_gamepads.add(gamepad)
+        staged.connected_gamepads.insert(gamepad)
       } else {
         staged.connected_gamepads.remove(gamepad)
       }
     GamepadButton(button, pressed) =>
       if pressed {
-        staged.pressed_gamepad_buttons.add(button)
+        staged.pressed_gamepad_buttons.insert(button)
       } else {
         staged.pressed_gamepad_buttons.remove(button)
       }

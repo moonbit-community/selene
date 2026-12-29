@@ -35,7 +35,7 @@ pub fn InputSnapshot::InputSnapshot() -> InputSnapshot {
 pub fn apply_input_snapshot(snapshot : InputSnapshot) -> Unit {
   pressed_keys.clear()
   for key in snapshot.pressed_keys {
-    pressed_keys.add(key)
+    pressed_keys.insert(key)
   }
 
   mouse.pos = snapshot.mouse.pos
@@ -50,12 +50,12 @@ pub fn apply_input_snapshot(snapshot : InputSnapshot) -> Unit {
 
   connected_gamepads().clear()
   for gamepad in snapshot.connected_gamepads {
-    connected_gamepads().add(gamepad)
+    connected_gamepads().insert(gamepad)
   }
 
   pressed_gamepad_buttons().clear()
   for button in snapshot.pressed_gamepad_buttons {
-    pressed_gamepad_buttons().add(button)
+    pressed_gamepad_buttons().insert(button)
   }
 
   gamepad_axis_values().clear()

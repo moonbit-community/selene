@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "Milky2018/selene/math"
 
 import {
@@ -116,9 +116,7 @@ pub impl Add for Mat4
 pub impl Default for Mat4
 pub impl Mul for Mat4
 
-pub struct NormalTransform3 {
-  // private fields
-}
+type NormalTransform3
 pub fn NormalTransform3::handedness(Self) -> Double
 pub fn NormalTransform3::transform_normal(Self, Vec3) -> Vec3?
 
@@ -155,9 +153,7 @@ pub fn Rect::intersects(Self, Self) -> Bool
 pub fn Rect::shift(Self, Vec2) -> Self
 
 #derive(Eq, @debug.Debug)
-pub struct Rotation3 {
-  // private fields
-}
+type Rotation3
 #deprecated
 pub fn Rotation3::default() -> Self
 #deprecated

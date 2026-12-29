@@ -191,10 +191,10 @@ fn sorted_world_commands(
 fn sorted_camera_entity_ids() -> Array[UInt32] {
   let unique : @set.Set[UInt32] = Set([])
   for id in frame2d().camera_world_commands.keys() {
-    unique.add(id)
+    unique.insert(id)
   }
   for id in frame2d().camera_ui_commands.keys() {
-    unique.add(id)
+    unique.insert(id)
   }
   let sorted = unique.to_array()
   sorted.sort_by(fn(lhs, rhs) { lhs.compare(rhs) })

@@ -191,15 +191,17 @@ pub fn[T] EntityTable::clear(self : EntityTable[T]) -> Unit {
 /// while iterating; use retain or collect only the pending changes instead.
 pub fn[T] EntityTable::iter2(self : EntityTable[T]) -> Iter2[Entity, T] {
   let mut next = self.head
-  Iter2::new(
-    () => {
-      guard next is Some(index) && self.entries[index] is Some(entry) else {
-        None
-      }
-      next = entry.next
-      Some((entry.entity, entry.value))
-    },
-    size_hint=self.length,
+  Iter2(
+    Iter(
+      () => {
+        guard next is Some(index) && self.entries[index] is Some(entry) else {
+          None
+        }
+        next = entry.next
+        Some((entry.entity, entry.value))
+      },
+      size_hint=self.length,
+    ),
   )
 }
 

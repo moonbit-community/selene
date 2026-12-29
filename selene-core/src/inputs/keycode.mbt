@@ -332,17 +332,17 @@ let just_release_keys : Set[Code] = Set([])
 pub fn advanced_key_system(events : InputEvents) -> Unit {
   just_pressed_keys.clear()
   for code in pressed_keys.difference(last_pressed_keys) {
-    just_pressed_keys.add(code)
+    just_pressed_keys.insert(code)
     events.keys.send({ key: code, state: Pressed, })
   }
   just_release_keys.clear()
   for code in last_pressed_keys.difference(pressed_keys) {
-    just_release_keys.add(code)
+    just_release_keys.insert(code)
     events.keys.send({ key: code, state: Released, })
   }
   last_pressed_keys.clear()
   for code in pressed_keys {
-    last_pressed_keys.add(code)
+    last_pressed_keys.insert(code)
   }
 }
 

@@ -139,11 +139,11 @@ pub extend Affine3 with Mul::{mul}
 ///|
 /// A cached direction map for normals, including reflection handedness.
 /// The cofactor basis also supports surviving tangent planes of singular transforms.
-pub struct NormalTransform3 {
-  priv x_axis : Vec3
-  priv y_axis : Vec3
-  priv z_axis : Vec3
-  priv sign : Double
+struct NormalTransform3 {
+  x_axis : Vec3
+  y_axis : Vec3
+  z_axis : Vec3
+  sign : Double
 }
 
 ///|

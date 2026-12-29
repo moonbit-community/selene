@@ -364,7 +364,7 @@ fn sync_layout_node(
     return None
   }
   guard node.active else { return None }
-  reachable.add(entity)
+  reachable.insert(entity)
   let measure = ui_measure_snapshot(nodes~, entity)
   let projection = ui_projection_snapshot(nodes~, entity)
   let stack = ui_stack_snapshot(nodes~, entity, node)

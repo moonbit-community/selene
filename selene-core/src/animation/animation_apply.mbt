@@ -269,7 +269,7 @@ pub fn texture_atlas_index_field() -> AnimatedFieldHandle {
           )
         },
       })
-      discrete_animated_fields.add(handle) |> ignore
+      discrete_animated_fields.insert(handle) |> ignore
       texture_atlas_index_field_ref.val = Some(handle)
       handle
     }

@@ -71,7 +71,7 @@ pub fn SpatialGrid2d::query(
       match self.buckets.get((x, y)) {
         Some(ids) =>
           for id in ids {
-            unique.add(id)
+            unique.insert(id)
           }
         None => ()
       }

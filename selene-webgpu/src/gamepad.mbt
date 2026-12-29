@@ -40,7 +40,7 @@ fn sync_gamepad_events() -> Unit {
       continue
     }
     let gamepad = @inputs.Gamepad(id)
-    gamepads.add(gamepad)
+    gamepads.insert(gamepad)
     sync_buttons(id, gamepad, buttons)
     sync_axes(id, gamepad, axes)
   }
@@ -73,7 +73,7 @@ fn sync_buttons(
   ]
   for (index, button) in mappings {
     if webgpu_gamepad_button_pressed(id, index) {
-      buttons.add(GamepadButtonInput(gamepad, button))
+      buttons.insert(GamepadButtonInput(gamepad, button))
     }
   }
 }

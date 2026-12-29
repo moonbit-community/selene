@@ -343,7 +343,7 @@ pub fn advanced_gamepad_system(
     gamepad in state.connected_gamepads.difference(
       state.last_connected_gamepads,
     ) {
-    state.just_connected_gamepads.add(gamepad)
+    state.just_connected_gamepads.insert(gamepad)
     events.gamepad_connections.send({ gamepad, connected: true, })
   }
 
@@ -352,7 +352,7 @@ pub fn advanced_gamepad_system(
     gamepad in state.last_connected_gamepads.difference(
       state.connected_gamepads,
     ) {
-    state.just_disconnected_gamepads.add(gamepad)
+    state.just_disconnected_gamepads.insert(gamepad)
     events.gamepad_connections.send({ gamepad, connected: false, })
   }
 
@@ -361,7 +361,7 @@ pub fn advanced_gamepad_system(
     input in state.pressed_gamepad_buttons.difference(
       state.last_pressed_gamepad_buttons,
     ) {
-    state.just_pressed_gamepad_buttons.add(input)
+    state.just_pressed_gamepad_buttons.insert(input)
     events.gamepad_buttons.send({ input, state: Pressed, })
   }
 
@@ -370,7 +370,7 @@ pub fn advanced_gamepad_system(
     input in state.last_pressed_gamepad_buttons.difference(
       state.pressed_gamepad_buttons,
     ) {
-    state.just_released_gamepad_buttons.add(input)
+    state.just_released_gamepad_buttons.insert(input)
     events.gamepad_buttons.send({ input, state: Released, })
   }
 
@@ -396,12 +396,12 @@ pub fn advanced_gamepad_system(
 
   state.last_connected_gamepads.clear()
   for gamepad in state.connected_gamepads {
-    state.last_connected_gamepads.add(gamepad)
+    state.last_connected_gamepads.insert(gamepad)
   }
 
   state.last_pressed_gamepad_buttons.clear()
   for input in state.pressed_gamepad_buttons {
-    state.last_pressed_gamepad_buttons.add(input)
+    state.last_pressed_gamepad_buttons.insert(input)
   }
 }
 

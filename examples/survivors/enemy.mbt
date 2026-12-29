@@ -649,7 +649,7 @@ fn shoot_enemy_bullet(
     ),
   )
   runtime.entities.push(bullet_entity)
-  runtime.enemy_bullets.add(bullet_entity)
+  runtime.enemy_bullets.insert(bullet_entity)
   survivors_timeout(runtime, timers, 5.0, fn() {
     commands.despawn(bullet_entity)
     runtime.enemy_bullets.remove(bullet_entity)

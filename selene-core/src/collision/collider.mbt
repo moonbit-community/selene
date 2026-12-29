@@ -109,7 +109,7 @@ fn set_grounded(
 ) -> Unit {
   let grounded_entities = physics.collisions.grounded_entities
   if grounded {
-    grounded_entities.add(entity)
+    grounded_entities.insert(entity)
   } else {
     grounded_entities.remove(entity)
   }

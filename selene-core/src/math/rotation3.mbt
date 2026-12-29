@@ -87,8 +87,8 @@ pub fn Quat::dot(self : Quat, other : Quat) -> Double {
 ///|
 /// A unit quaternion representing an orientation.
 #derive(Eq, Debug)
-pub struct Rotation3 {
-  priv value : Quat
+struct Rotation3 {
+  value : Quat
 }
 
 ///|

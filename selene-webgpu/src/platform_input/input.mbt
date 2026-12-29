@@ -17,7 +17,7 @@ let mouse_lock_handlers_registered : Ref[Bool] = Ref(false)
 fn[T : Hash + Eq] copy_set(src : Set[T]) -> Set[T] {
   let out = Set([])
   for item in src {
-    out.add(item)
+    out.insert(item)
   }
   out
 }
