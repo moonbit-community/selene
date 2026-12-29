@@ -195,27 +195,29 @@ pub fn[T] Query::iter2(self : Query[T]) -> Iter2[Entity, T] {
   let mut finished = false
   let mut table = 0
   let mut row = 0
-  Iter2::new(() => {
-    guard !finished else { return None }
-    self.storage.check_iteration(version)
-    if !started {
-      self.refresh()
-      started = true
-    }
-    while table < self.matches.length() {
-      let (id, column) = self.matches[table]
-      let entities = self.storage.tables[id].entities
-      if row < self.row_count(id) {
-        let entry = (entities[row], (column.read)(row))
-        row += 1
-        return Some(entry)
+  Iter2(
+    Iter(() => {
+      guard !finished else { return None }
+      self.storage.check_iteration(version)
+      if !started {
+        self.refresh()
+        started = true
       }
-      table += 1
-      row = 0
-    }
-    finished = true
-    None
-  })
+      while table < self.matches.length() {
+        let (id, column) = self.matches[table]
+        let entities = self.storage.tables[id].entities
+        if row < self.row_count(id) {
+          let entry = (entities[row], (column.read)(row))
+          row += 1
+          return Some(entry)
+        }
+        table += 1
+        row = 0
+      }
+      finished = true
+      None
+    }),
+  )
 }
 
 ///|

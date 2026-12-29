@@ -41,7 +41,7 @@ pub fn register_key_events(pressed_keys : Set[@inputs.Code]) -> Unit {
       if should_prevent_default(c) {
         prevent_default_event(event)
       }
-      pressed_keys.add(c)
+      pressed_keys.insert(c)
     }
   })
   window_add_event_listener("blur", _event => pressed_keys.clear())

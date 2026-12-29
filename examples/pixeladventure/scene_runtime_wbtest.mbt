@@ -130,7 +130,7 @@ test "injected trigger queries collect an apple and delete it at schedule comple
     let session : GameSession = world.resource()
     let apples : @ecs.Query[(AppleTag, @physics2d.Area)] = world.query()
     let (entity, (_, area)) = apples.iter().next().unwrap()
-    area.contains.add(session.player)
+    area.contains.insert(session.player)
     @ecs.Schedule().add_system(@ecs.args5(trigger_system)).run(world)
     assert_eq(session.score, 10)
     assert_false(entity.is_valid_in(world))

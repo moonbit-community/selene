@@ -129,7 +129,7 @@ pub fn is_pointer_consumed(id : @inputs.PointerId) -> Bool {
 
 ///|
 pub fn consume_pointer(id : @inputs.PointerId) -> Unit {
-  ui_interaction_runtime().consumed_pointers.add(id)
+  ui_interaction_runtime().consumed_pointers.insert(id)
 }
 
 ///|
@@ -604,15 +604,15 @@ fn update_pointer_capture_for_event(
     Down =>
       if touch_capture_target_at(input~, event.position) is Some(entity) {
         runtime.pointer_captures.set(event.id, entity)
-        runtime.consumed_pointers.add(event.id)
+        runtime.consumed_pointers.insert(event.id)
       }
     Move =>
       if runtime.pointer_captures.contains(event.id) {
-        runtime.consumed_pointers.add(event.id)
+        runtime.consumed_pointers.insert(event.id)
       }
     Up | Cancel =>
       if runtime.pointer_captures.contains(event.id) {
-        runtime.consumed_pointers.add(event.id)
+        runtime.consumed_pointers.insert(event.id)
         ignore(runtime.pointer_captures.remove(event.id))
       }
   }
@@ -625,7 +625,7 @@ pub fn ui_input_capture_system(input : UiInput) -> Unit {
   clear_invalid_pointer_captures(input~, runtime)
   for id, _entity in runtime.pointer_captures {
     if @inputs.is_pointer_active(id) {
-      runtime.consumed_pointers.add(id)
+      runtime.consumed_pointers.insert(id)
     }
   }
   for event in @inputs.pointer_changes_this_frame() {
@@ -895,7 +895,7 @@ pub fn PointerConsumption::consume_touch(
   self : PointerConsumption,
   id : @inputs.TouchId,
 ) -> Unit {
-  self.consumed.add(pointer_id_for_touch(id))
+  self.consumed.insert(pointer_id_for_touch(id))
 }
 
 ///|

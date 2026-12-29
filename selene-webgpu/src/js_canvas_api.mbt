@@ -131,7 +131,7 @@ fn report_asset_io_failure(path : String, message : String) -> Unit {
   if reported_asset_io_failures.contains(key) {
     return
   }
-  reported_asset_io_failures.add(key)
+  reported_asset_io_failures.insert(key)
   println("[selene-webgpu][asset-error] Failed to read \{path}: \{message}")
 }
 

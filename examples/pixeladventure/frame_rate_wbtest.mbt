@@ -3,7 +3,7 @@ fn player_motion_at_refresh_rate(refresh : Int32) -> Array[@math.Vec2] raise {
   let positions = []
   with_pixeladventure_test_world(fn(world) raise {
     let snapshot = @inputs.InputSnapshot()
-    snapshot.pressed_keys.add(ArrowRight)
+    snapshot.pressed_keys.insert(ArrowRight)
     let frames = refresh * 2
     for _ in 0..<frames {
       @runtime_debug.queue_input_snapshot(snapshot)
@@ -60,7 +60,7 @@ test "a jump press survives render frames without a physics step" {
     flush_test_commands(world)
     let session : GameSession = world.resource()
     let pressed = @inputs.InputSnapshot()
-    pressed.pressed_keys.add(ArrowUp)
+    pressed.pressed_keys.insert(ArrowUp)
     @inputs.apply_input_snapshot(pressed)
     @input_action.input_action_system(
       InputActions(@ecs.require_current_world()),
@@ -76,7 +76,7 @@ test "a jump press survives render frames without a physics step" {
       .map(value => value.0)
       .unwrap()
     assert_true(controller.jump_requested)
-    @physics2d.grounded_entities().add(session.player)
+    @physics2d.grounded_entities().insert(session.player)
     @time.use_fixed_delta(1.0 / 60.0)
     @ecs.args6(player_controller_system)(test_params(world))
     assert_false(controller.jump_requested)

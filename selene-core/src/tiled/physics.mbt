@@ -888,14 +888,14 @@ fn tiled_merge_properties(
       continue
     }
     merged.push(property)
-    names.add(property.name)
+    names.insert(property.name)
   }
   for property in base {
     if names.contains(property.name) {
       continue
     }
     merged.push(property)
-    names.add(property.name)
+    names.insert(property.name)
   }
   merged
 }

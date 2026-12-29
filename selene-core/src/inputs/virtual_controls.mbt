@@ -106,7 +106,7 @@ pub fn set_virtual_button_pressed(
     return
   }
   if pressed {
-    pressed_virtual_buttons.add(button)
+    pressed_virtual_buttons.insert(button)
     virtual_button_event_bus.send({ button, state: Pressed, })
   } else {
     pressed_virtual_buttons.remove(button)

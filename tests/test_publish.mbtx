@@ -1,0 +1,847 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+suberror TestFailure {
+  Failed(String)
+}
+
+///|
+let engine_modules : Array[String] = ["selene-core", "selene-webgpu"]
+
+///|
+let example_modules : Array[String] = ["examples", "examples-web"]
+
+///|
+let codegen_pin_files : Array[String] = [
+  ".github/workflows/build.yaml", "examples/moon.mod", "selene-codegen/README.md",
+  "selene-core/src/ecs/README.md",
+]
+
+///|
+struct CommandOutput {
+  exit_code : Int32
+  stdout : String
+  stderr : String
+}
+
+///|
+fn CommandOutput::combined(self : CommandOutput) -> String {
+  self.stdout + self.stderr
+}
+
+///|
+struct Runner {
+  mut total : Int32
+  mut failed : Int32
+}
+
+///|
+async fn Runner::test_case(
+  self : Runner,
+  name : String,
+  body : async () -> Unit,
+) -> Unit {
+  self.total += 1
+  try {
+    body()
+    println("\{name} ... ok")
+  } catch {
+    Failed(msg) => {
+      self.failed += 1
+      @stdio.stderr.text.write("\{name} ... FAIL\n\{msg}\n")
+    }
+    err => {
+      self.failed += 1
+      @stdio.stderr.text.write("\{name} ... ERROR\n\{err}\n")
+    }
+  }
+}
+
+///|
+fn[T] fail(msg : String) -> T raise TestFailure {
+  raise Failed(msg)
+}
+
+///|
+fn assert_eq_str(actual : String, expected : String) -> Unit raise TestFailure {
+  if actual != expected {
+    fail("expected \{expected.escape()}, got \{actual.escape()}")
+  }
+}
+
+///|
+fn assert_eq_int(
+  actual : Int32,
+  expected : Int32,
+  detail : String,
+) -> Unit raise TestFailure {
+  if actual != expected {
+    fail("expected \{expected}, got \{actual}:\n\{detail}")
+  }
+}
+
+///|
+fn assert_eq_strs(
+  actual : Array[String],
+  expected : Array[String],
+) -> Unit raise TestFailure {
+  if actual != expected {
+    fail(
+      "expected \{@json.to_json(expected).stringify()}, got \{@json.to_json(actual).stringify()}",
+    )
+  }
+}
+
+///|
+fn assert_contains(
+  haystack : String,
+  needle : String,
+) -> Unit raise TestFailure {
+  if !haystack.contains(needle) {
+    fail("expected text to contain \{needle.escape()}, got:\n\{haystack}")
+  }
+}
+
+///|
+fn assert_less(a : Int32, b : Int32, detail : String) -> Unit raise TestFailure {
+  if !(a < b) {
+    fail("expected \{a} < \{b} (\{detail})")
+  }
+}
+
+///|
+fn index_of_cmd(
+  commands : Array[Array[String]],
+  target : Array[String],
+) -> Int32 raise TestFailure {
+  for i, cmd in commands {
+    if cmd == target {
+      return i
+    }
+  }
+  fail(
+    "command not found: \{@json.to_json(target).stringify()} in \{@json.to_json(commands).stringify()}",
+  )
+}
+
+///|
+fn count_cmd(commands : Array[Array[String]], target : Array[String]) -> Int32 {
+  let mut count = 0
+  for cmd in commands {
+    if cmd == target {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn shell_quote(s : String) -> String {
+  "'" + s.replace_all(old="'", new="'\"'\"'") + "'"
+}
+
+///|
+async fn run_fake_tool() -> Unit {
+  let raw_args = @env.args()
+  let command : Array[String] = if raw_args.length() > 0 &&
+    raw_args[0].has_suffix(".wasm") {
+    raw_args[1:].to_owned()
+  } else if raw_args.length() > 0 {
+    let name = @path.Path(raw_args[0]).basename().to_owned()
+    let cmd : Array[String] = [name]
+    for i in 1..<raw_args.length() {
+      cmd.push(raw_args[i])
+    }
+    cmd
+  } else {
+    []
+  }
+
+  let log_path = @env.get_env_var("SELENE_RELEASE_LOG").unwrap()
+  let log_text = @fs.read_text(log_path)
+  let previous : Array[Array[String]] = []
+  for line in log_text.replace_all(old="\r\n", new="\n").split("\n") {
+    if !line.is_empty() {
+      let item : Array[String] = @json.from_json(@json.parse(line))
+      previous.push(item)
+    }
+  }
+  @fs.write_text(
+    log_path,
+    @json.to_json(command).stringify() + "\n",
+    append=true,
+    create_mode=OpenOrCreate,
+  )
+
+  let failure_json = @env.get_env_var("SELENE_RELEASE_FAILURE").unwrap()
+  let failure : Array[String]? = @json.from_json(@json.parse(failure_json))
+  match failure {
+    Some(fail_cmd) =>
+      if command == fail_cmd {
+        let err_msg = @env.get_env_var("SELENE_RELEASE_ERROR").unwrap_or(
+          "command failed",
+        )
+        @stdio.stderr.text.write("\{err_msg}\n")
+        @env.exit(1)
+      }
+    None => ()
+  }
+
+  if command.length() == 4 &&
+    command[0] == "moonx" &&
+    command[2] == "--check" &&
+    command[3] == "selene-codegen/main.mbt" {
+    let misses : Int32 = @json.from_json(
+      @json.parse(
+        @env.get_env_var("SELENE_RELEASE_ASSET_MISSES").unwrap_or("0"),
+      ),
+    )
+    if count_cmd(previous, command) < misses {
+      @stdio.stderr.text.write("Prebuilt wasm asset does not exist\n")
+      @env.exit(1)
+    }
+  }
+
+  if command == ["git", "ls-files", "-z", "--", "*.mbt"] {
+    let sources_json = @env.get_env_var("SELENE_RELEASE_SOURCES").unwrap()
+    let sources : Array[String] = @json.from_json(@json.parse(sources_json))
+    @stdio.stdout.text.write(sources.join("\u0000") + "\u0000")
+  } else if command.length() == 4 &&
+    command[0] == "moonx" &&
+    command[2] != "--check" {
+    @fs.write_text(
+      command[3],
+      "// Generated by Selene codegen.\n// \{command[1]}\n",
+      create_mode=CreateOrTruncate,
+    )
+  } else if command.length() == 0 ||
+    (command[0] != "moon" && command[0] != "moonx") {
+    @env.exit(99)
+  }
+}
+
+///|
+async fn find_repo_root() -> String {
+  let cwd = @env.current_dir().unwrap_or(".")
+  let mut dir = @path.Path(@fs.realpath(cwd))
+  for _ in 0..<8 {
+    let marker = (dir / @path.Path("publish.mbtx")).to_string()
+    if @fs.exists(marker) {
+      return dir.to_string()
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  raise Failed("Could not locate repository root containing publish.mbtx")
+}
+
+///|
+async fn find_moon() -> String {
+  let path_env = @env.get_env_var("PATH").unwrap_or("")
+  let delim = @path.delimiter.to_string()
+  for dir in path_env.split(delim) {
+    if dir.is_empty() {
+      continue
+    }
+    for name in ["moon", "moon.exe"] {
+      let candidate = (@path.Path(dir.to_owned()) / @path.Path(name)).to_string()
+      if @fs.exists(candidate) && @fs.can_execute(candidate) {
+        if @fs.kind(candidate) != Directory {
+          return candidate
+        }
+      }
+    }
+  }
+  raise Failed("Could not find `moon` executable in PATH")
+}
+
+///|
+struct PublishFixture {
+  root : String
+  bin : String
+  log : String
+  moon : String
+  script : String
+  sources : Array[String]
+  mut commands : Array[Array[String]]
+  mut failure : Array[String]?
+  mut error : String
+  mut asset_misses : Int32
+}
+
+///|
+fn PublishFixture::path(self : PublishFixture, rel : String) -> String {
+  (@path.Path(self.root) / @path.Path(rel)).to_string()
+}
+
+///|
+async fn create_fixture(
+  moon : String,
+  script : String,
+  self_script : String,
+) -> PublishFixture {
+  let root = @fs.tmpdir(prefix="selene-publish-test-")
+  let modules : Array[(String, String, String)] = [
+    ("selene-core", "Milky2018/selene", "0.39.1"),
+    ("selene-webgpu", "Milky2018/selene_webgpu", "0.39.1"),
+    ("selene-codegen", "Milky2018/selene_codegen", "0.39.2"),
+    ("examples", "Milky2018/selene-examples", "0.21.2"),
+    ("examples-web", "Milky2018/selene-examples-web", "0.21.2"),
+  ]
+  for item in modules {
+    let (module_dir, name, version) = item
+    let dir_path = (@path.Path(root) / @path.Path(module_dir)).to_string()
+    @fs.mkdir(dir_path, recursive=true, allow_existing=true)
+    @fs.write_text(
+      (@path.Path(dir_path) / @path.Path("moon.mod")).to_string(),
+      "name = \"\{name}\"\nversion = \"\{version}\"\n" +
+      "import {\n  \"Milky2018/selene@0.39.1\",\n" +
+      "  \"Milky2018/selene_webgpu\",\n  \"other/package@1.2.3\",\n}\n",
+      create_mode=CreateOrTruncate,
+    )
+  }
+  for rel in codegen_pin_files {
+    let file_path = @path.Path(root) / @path.Path(rel)
+    @fs.mkdir(
+      file_path.dirname().to_string(),
+      recursive=true,
+      allow_existing=true,
+    )
+    @fs.write_text(
+      file_path.to_string(),
+      "moonx Milky2018/selene_codegen@0.39.2 \"$input\" \"$output\"\n",
+      append=true,
+      create_mode=OpenOrCreate,
+    )
+  }
+  let docs_dir = (@path.Path(root) / @path.Path("docs")).to_string()
+  @fs.mkdir(docs_dir, recursive=true, allow_existing=true)
+  @fs.write_text(
+    (@path.Path(docs_dir) / @path.Path("CHANGELOG.md")).to_string(),
+    "## [Unreleased]\n\n## [0.40.0] - 2026-11-06\n",
+    create_mode=CreateOrTruncate,
+  )
+  @fs.write_text(
+    (@path.Path(root) / @path.Path("state.mbt")).to_string(),
+    "#selene.resource\nstruct State {}\n",
+    create_mode=CreateOrTruncate,
+  )
+  @fs.write_text(
+    (@path.Path(root) / @path.Path("state.g.mbt")).to_string(),
+    "// Generated by Selene codegen. DO NOT EDIT.\n",
+    create_mode=CreateOrTruncate,
+  )
+  let log = (@path.Path(root) / @path.Path("commands.jsonl")).to_string()
+  let bin = (@path.Path(root) / @path.Path("bin")).to_string()
+  @fs.mkdir(bin, recursive=true, allow_existing=true)
+
+  let raw_args = @env.args()
+  let self_exe = if raw_args.length() > 0 { raw_args[0] } else { "" }
+  let symlink_target : String? = if !self_exe.is_empty() &&
+    !self_exe.has_suffix(".wasm") {
+    Some(@fs.realpath(self_exe))
+  } else {
+    None
+  }
+  for name in ["moon", "moonx", "git"] {
+    let tool = (@path.Path(bin) / @path.Path(name)).to_string()
+    match symlink_target {
+      Some(target) => @fs.symlink(target~, tool)
+      None => {
+        let wrapper = "#!/bin/sh\nexec \{shell_quote(moon)} run --target wasm \{shell_quote(self_script)} -- \{shell_quote(name)} \"$@\"\n"
+        @fs.write_text(tool, wrapper, create_mode=CreateOrTruncate)
+        @fs.chmod(tool, 0o755)
+      }
+    }
+  }
+
+  {
+    root,
+    bin,
+    log,
+    moon,
+    script,
+    sources: ["state.mbt", "state.g.mbt"],
+    commands: [],
+    failure: None,
+    error: "command failed",
+    asset_misses: 0,
+  }
+}
+
+///|
+async fn PublishFixture::invoke(
+  self : PublishFixture,
+  args : Array[String],
+  exit_code~ : Int32 = 0,
+) -> CommandOutput {
+  @fs.write_text(self.log, "", create_mode=CreateOrTruncate)
+  let orig_path = @env.get_env_var("PATH").unwrap_or("")
+  let extra_env : Map[String, String] = {
+    "PATH": "\{self.bin}\{@path.delimiter}\{orig_path}",
+    "SELENE_RELEASE_FAKE_TOOL": "1",
+    "SELENE_RELEASE_LOG": self.log,
+    "SELENE_RELEASE_FAILURE": @json.to_json(self.failure).stringify(),
+    "SELENE_RELEASE_ERROR": self.error,
+    "SELENE_RELEASE_ASSET_MISSES": self.asset_misses.to_string(),
+    "SELENE_RELEASE_SOURCES": @json.to_json(self.sources).stringify(),
+  }
+  let full_args : Array[String] = [
+    "run",
+    "--target",
+    "wasm",
+    "--deny-warn",
+    self.script,
+    "--",
+  ]
+  for arg in args {
+    full_args.push(arg)
+  }
+  let res = @async.with_timeout(30_000, () => {
+    @process.run(
+      self.moon,
+      full_args,
+      cwd=self.root,
+      extra_env~,
+      stdout=Collect,
+      stderr=Collect,
+      accepted_exit_code=_ => true,
+    )
+  })
+  let parsed_cmds : Array[Array[String]] = []
+  let log_text = @fs.read_text(self.log)
+  for line in log_text.replace_all(old="\r\n", new="\n").split("\n") {
+    if !line.is_empty() {
+      let cmd : Array[String] = @json.from_json(@json.parse(line))
+      parsed_cmds.push(cmd)
+    }
+  }
+  self.commands = parsed_cmds
+  let out : CommandOutput = {
+    exit_code: res.exit_code,
+    stdout: res.stdout_text(),
+    stderr: res.stderr_text(),
+  }
+  assert_eq_int(out.exit_code, exit_code, out.combined())
+  out
+}
+
+///|
+fn PublishFixture::publications(self : PublishFixture) -> Array[String] {
+  let result : Array[String] = []
+  for cmd in self.commands {
+    if cmd.length() >= 3 && cmd[cmd.length() - 1] == "publish" {
+      result.push(cmd[2])
+    }
+  }
+  result
+}
+
+///|
+async fn with_fixture(
+  moon : String,
+  script : String,
+  self_script : String,
+  body : async (PublishFixture) -> Unit,
+) -> Unit {
+  let fx = create_fixture(moon, script, self_script)
+  defer @fs.remove(fx.root, recursive=true, allow_missing=true)
+  body(fx)
+}
+
+///|
+async fn run_all_tests(
+  moon : String,
+  script : String,
+  self_script : String,
+  runner : Runner,
+) -> Unit {
+  runner.test_case(
+    "test_beta_updates_codegen_and_pins_without_rewriting_engine_versions",
+    () => {
+      with_fixture(moon, script, self_script, fx => {
+        let before : Array[(String, String)] = []
+        for module_dir in engine_modules {
+          let path = fx.path("\{module_dir}/moon.mod")
+          before.push((path, @fs.read_text(path)))
+        }
+        ignore(fx.invoke(["0.40.0-beta1", "--codegen-only"]))
+        assert_contains(
+          @fs.read_text(fx.path("selene-codegen/moon.mod")),
+          "version = \"0.40.0-beta1\"",
+        )
+        for item in before {
+          let (path, content) = item
+          assert_eq_str(@fs.read_text(path), content)
+        }
+        for module_dir in example_modules {
+          let text = @fs.read_text(fx.path("\{module_dir}/moon.mod"))
+          assert_contains(text, "version = \"0.21.2\"")
+          assert_contains(text, "selene@0.39.1")
+        }
+        for rel in codegen_pin_files {
+          assert_contains(
+            @fs.read_text(fx.path(rel)),
+            "selene_codegen@0.40.0-beta1",
+          )
+        }
+        assert_eq_strs(fx.publications(), ["selene-codegen"])
+      })
+    },
+  )
+
+  runner.test_case(
+    "test_stable_release_publishes_codegen_and_validates_before_core_and_webgpu",
+    () => {
+      with_fixture(moon, script, self_script, fx => {
+        ignore(fx.invoke(["0.40.0-beta2", "--codegen-only"]))
+        ignore(fx.invoke(["0.40.0"]))
+        assert_eq_strs(fx.publications(), [
+          "selene-codegen", "selene-core", "selene-webgpu",
+        ])
+        let generated = [
+          "moonx", "Milky2018/selene_codegen@0.40.0", "state.mbt", "state.g.mbt",
+        ]
+        let check = ["moon", "check", "--target", "all", "--deny-warn"]
+        let test_cmd = ["moon", "test", "--deny-warn"]
+        let core_pub = ["moon", "-C", "selene-core", "publish"]
+        assert_less(
+          index_of_cmd(fx.commands, generated),
+          index_of_cmd(fx.commands, check),
+          "generated before check",
+        )
+        assert_less(
+          index_of_cmd(fx.commands, check),
+          index_of_cmd(fx.commands, test_cmd),
+          "check before test",
+        )
+        assert_less(
+          index_of_cmd(fx.commands, test_cmd),
+          index_of_cmd(fx.commands, core_pub),
+          "test before publish",
+        )
+        for rel in codegen_pin_files {
+          assert_contains(@fs.read_text(fx.path(rel)), "selene_codegen@0.40.0 ")
+        }
+        for module_dir in ["selene-codegen"] + engine_modules {
+          assert_contains(
+            @fs.read_text(fx.path("\{module_dir}/moon.mod")),
+            "version = \"0.40.0\"",
+          )
+        }
+        for module_dir in engine_modules + example_modules {
+          let text = @fs.read_text(fx.path("\{module_dir}/moon.mod"))
+          assert_contains(text, "\"Milky2018/selene@0.40.0\"")
+          assert_contains(text, "\"Milky2018/selene_webgpu@0.40.0\"")
+          assert_contains(text, "\"other/package@1.2.3\"")
+          if example_modules.contains(module_dir) {
+            assert_contains(text, "version = \"0.21.2\"")
+          }
+        }
+        assert_contains(
+          @fs.read_text(fx.path("selene-core/moon.mod")),
+          "name = \"Milky2018/selene\"",
+        )
+        assert_eq_int(
+          count_cmd(fx.commands, check),
+          1,
+          "expected single workspace check",
+        )
+        for cmd in fx.commands {
+          if cmd.contains("info") {
+            fail("unexpected `info` command: \{@json.to_json(cmd).stringify()}")
+          }
+          if cmd.contains("fmt") && !cmd.contains("--check") {
+            fail("`fmt` without `--check`: \{@json.to_json(cmd).stringify()}")
+          }
+        }
+        if fx.commands.is_empty() ||
+          fx.commands[fx.commands.length() - 1] != ["moon", "update"] {
+          fail("expected final command to be [\"moon\", \"update\"]")
+        }
+      })
+    },
+  )
+
+  runner.test_case("test_unformatted_codegen_prevents_publication", () => {
+    with_fixture(moon, script, self_script, fx => {
+      fx.failure = Some(["moon", "-C", "selene-codegen", "fmt", ".", "--check"])
+      ignore(fx.invoke(["0.40.0-beta1", "--codegen-only"], exit_code=1))
+      assert_eq_strs(fx.publications(), [])
+      assert_contains(
+        @fs.read_text(fx.path("selene-codegen/moon.mod")),
+        "version = \"0.39.2\"",
+      )
+    })
+  })
+
+  runner.test_case("test_failed_codegen_tests_prevent_publication", () => {
+    with_fixture(moon, script, self_script, fx => {
+      fx.failure = Some([
+        "moon", "-C", "selene-codegen", "test", ".", "--deny-warn",
+      ])
+      ignore(fx.invoke(["0.40.0-beta1", "--codegen-only"], exit_code=1))
+      assert_eq_strs(fx.publications(), [])
+    })
+  })
+
+  runner.test_case(
+    "test_failed_workspace_validation_stops_engine_publication",
+    () => {
+      let failing_cmds : Array[Array[String]] = [
+        ["moon", "fmt", "--check"],
+        ["moon", "check", "--target", "all", "--deny-warn"],
+        ["moon", "test", "--deny-warn"],
+      ]
+      for cmd in failing_cmds {
+        with_fixture(moon, script, self_script, fx => {
+          fx.failure = Some(cmd)
+          ignore(fx.invoke(["0.40.0"], exit_code=1))
+          assert_eq_strs(fx.publications(), ["selene-codegen"])
+        })
+      }
+    },
+  )
+
+  runner.test_case(
+    "test_cli_rejects_invalid_versions_without_running_commands",
+    () => {
+      let invalid : Array[Array[String]] = [
+        ["0.40.0", "--codegen-only"],
+        ["0.40.0-beta1"],
+        ["0.40.0-beta0", "--codegen-only"],
+        ["00.40.0"],
+      ]
+      with_fixture(moon, script, self_script, fx => {
+        for args in invalid {
+          ignore(fx.invoke(args, exit_code=2))
+          assert_eq_int(fx.commands.length(), 0, "expected no commands")
+        }
+      })
+    },
+  )
+
+  runner.test_case("test_cli_help_does_not_run_release_commands", () => {
+    with_fixture(moon, script, self_script, fx => {
+      for flag in ["--help", "-h"] {
+        let result = fx.invoke([flag])
+        assert_contains(result.stdout, "Usage:")
+        assert_contains(result.stdout, "version")
+        assert_contains(result.stdout, "--codegen-only")
+        assert_eq_int(fx.commands.length(), 0, "expected no commands")
+      }
+    })
+  })
+
+  runner.test_case("test_cli_rejects_missing_extra_and_unknown_arguments", () => {
+    let cases : Array[Array[String]] = [
+      [],
+      ["0.40.0", "extra"],
+      ["0.40.0", "--unknown"],
+    ]
+    with_fixture(moon, script, self_script, fx => {
+      for args in cases {
+        let result = fx.invoke(args, exit_code=2)
+        assert_contains(result.stderr, "Usage:")
+        assert_eq_int(fx.commands.length(), 0, "expected no commands")
+      }
+    })
+  })
+
+  runner.test_case("test_codegen_flag_can_precede_the_version", () => {
+    with_fixture(moon, script, self_script, fx => {
+      ignore(fx.invoke(["--codegen-only", "0.40.0-beta1"]))
+      assert_eq_strs(fx.publications(), ["selene-codegen"])
+      assert_contains(
+        @fs.read_text(fx.path("selene-codegen/moon.mod")),
+        "version = \"0.40.0-beta1\"",
+      )
+    })
+  })
+
+  runner.test_case(
+    "test_missing_codegen_asset_leaves_existing_consumer_pins_in_place",
+    () => {
+      with_fixture(moon, script, self_script, fx => {
+        let original : Array[(String, String)] = []
+        for rel in codegen_pin_files {
+          original.push((rel, @fs.read_text(fx.path(rel))))
+        }
+        fx.failure = Some([
+          "moonx", "Milky2018/selene_codegen@0.40.0-beta1", "--check", "selene-codegen/main.mbt",
+        ])
+        ignore(fx.invoke(["0.40.0-beta1", "--codegen-only"], exit_code=1))
+        for item in original {
+          let (rel, content) = item
+          assert_eq_str(@fs.read_text(fx.path(rel)), content)
+        }
+      })
+    },
+  )
+
+  runner.test_case("test_missing_dated_changelog_entry_prevents_publication", () => {
+    with_fixture(moon, script, self_script, fx => {
+      for heading in ["## [0.41.0] - 2026-11-06", "## [0.40.0]"] {
+        @fs.write_text(
+          fx.path("docs/CHANGELOG.md"),
+          heading + "\n",
+          create_mode=CreateOrTruncate,
+        )
+        let result = fx.invoke(["0.40.0"], exit_code=1)
+        assert_contains(result.stderr, "Missing dated changelog entry")
+        assert_eq_int(fx.commands.length(), 0, "expected no commands")
+      }
+    })
+  })
+
+  runner.test_case("test_pin_sync_validates_every_file_before_writing", () => {
+    with_fixture(moon, script, self_script, fx => {
+      let first = fx.path(codegen_pin_files[0])
+      let original = @fs.read_text(first)
+      let last = fx.path(codegen_pin_files[codegen_pin_files.length() - 1])
+      @fs.write_text(last, "missing pin\n", create_mode=CreateOrTruncate)
+      let result = fx.invoke(["0.40.0-beta2", "--codegen-only"], exit_code=1)
+      assert_contains(result.stderr, "Missing codegen version pin")
+      assert_eq_str(@fs.read_text(first), original)
+    })
+  })
+
+  runner.test_case(
+    "test_new_generator_regenerates_companions_before_checking_sources",
+    () => {
+      with_fixture(moon, script, self_script, fx => {
+        ignore(fx.invoke(["0.40.0-beta2", "--codegen-only"]))
+        let generator = "Milky2018/selene_codegen@0.40.0-beta2"
+        let ready = ["moonx", generator, "--check", "selene-codegen/main.mbt"]
+        let generate = ["moonx", generator, "state.mbt", "state.g.mbt"]
+        let check = ["moonx", generator, "--check", "state.mbt", "state.g.mbt"]
+        assert_less(
+          index_of_cmd(fx.commands, ready),
+          index_of_cmd(fx.commands, generate),
+          "ready before generate",
+        )
+        assert_less(
+          index_of_cmd(fx.commands, generate),
+          index_of_cmd(fx.commands, check),
+          "generate before check",
+        )
+        assert_contains(@fs.read_text(fx.path("state.g.mbt")), generator)
+      })
+    },
+  )
+
+  runner.test_case("test_wait_retries_only_a_missing_published_wasm_asset", () => {
+    with_fixture(moon, script, self_script, fx => {
+      fx.asset_misses = 1
+      ignore(fx.invoke(["0.40.0-beta1", "--codegen-only"]))
+      let ready = [
+        "moonx", "Milky2018/selene_codegen@0.40.0-beta1", "--check", "selene-codegen/main.mbt",
+      ]
+      assert_eq_int(
+        count_cmd(fx.commands, ready),
+        2,
+        "expected exactly 2 readiness checks",
+      )
+    })
+  })
+
+  runner.test_case("test_wait_fails_immediately_on_other_errors", () => {
+    with_fixture(moon, script, self_script, fx => {
+      let target = [
+        "moonx", "Milky2018/selene_codegen@0.40.0-beta1", "--check", "selene-codegen/main.mbt",
+      ]
+      fx.failure = Some(target)
+      fx.error = "checksum mismatch"
+      let result = fx.invoke(["0.40.0-beta1", "--codegen-only"], exit_code=1)
+      assert_contains(result.stderr, fx.error)
+      assert_eq_int(
+        count_cmd(fx.commands, target),
+        1,
+        "expected immediate failure without retry",
+      )
+    })
+  })
+
+  runner.test_case("test_source_paths_with_spaces_and_unicode_are_preserved", () => {
+    with_fixture(moon, script, self_script, fx => {
+      let folder = fx.path("dir with spaces")
+      @fs.mkdir(folder, recursive=true, allow_existing=true)
+      @fs.write_text(
+        (@path.Path(folder) / @path.Path("状态.mbt")).to_string(),
+        "#selene.resource\nstruct State {}\n",
+        create_mode=CreateOrTruncate,
+      )
+      @fs.write_text(
+        (@path.Path(folder) / @path.Path("状态.g.mbt")).to_string(),
+        "// Generated by Selene codegen. DO NOT EDIT.\n",
+        create_mode=CreateOrTruncate,
+      )
+      fx.sources.push("dir with spaces/状态.mbt")
+      fx.sources.push("dir with spaces/状态.g.mbt")
+      ignore(fx.invoke(["0.40.0-beta1", "--codegen-only"]))
+      let expected_cmd = [
+        "moonx", "Milky2018/selene_codegen@0.40.0-beta1", "dir with spaces/状态.mbt",
+        "dir with spaces/状态.g.mbt",
+      ]
+      ignore(index_of_cmd(fx.commands, expected_cmd))
+      assert_contains(
+        @fs.read_text(
+          (@path.Path(folder) / @path.Path("状态.g.mbt")).to_string(),
+        ),
+        "selene_codegen@0.40.0-beta1",
+      )
+    })
+  })
+
+  runner.test_case("test_crlf_manifests_and_changelog_can_be_released", () => {
+    with_fixture(moon, script, self_script, fx => {
+      let paths : Array[String] = [fx.path("docs/CHANGELOG.md")]
+      for name in ["selene-codegen"] + engine_modules + example_modules {
+        paths.push(fx.path("\{name}/moon.mod"))
+      }
+      for path in paths {
+        let text = @fs.read_text(path).replace_all(old="\n", new="\r\n")
+        @fs.write_text(path, text, create_mode=CreateOrTruncate)
+      }
+      ignore(fx.invoke(["0.40.0"]))
+      assert_eq_strs(fx.publications(), [
+        "selene-codegen", "selene-core", "selene-webgpu",
+      ])
+      assert_contains(
+        @fs.read_text(fx.path("selene-core/moon.mod")),
+        "version = \"0.40.0\"",
+      )
+    })
+  })
+}
+
+///|
+fn main {
+  if @env.get_env_var("SELENE_RELEASE_FAKE_TOOL") == Some("1") {
+    run_fake_tool()
+    return
+  }
+  let repo = find_repo_root()
+  let moon = find_moon()
+  let script = (@path.Path(repo) / @path.Path("publish.mbtx")).to_string()
+  let self_script = (@path.Path(repo) / @path.Path("tests/test_publish.mbtx")).to_string()
+  let runner : Runner = { total: 0, failed: 0, }
+  run_all_tests(moon, script, self_script, runner)
+  println("Ran \{runner.total} tests (\{runner.failed} failed)")
+  if runner.failed > 0 {
+    @env.exit(1)
+  }
+}

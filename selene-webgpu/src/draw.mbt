@@ -1460,7 +1460,7 @@ fn ensure_lit_primitive_mesh_resource(
       receive_shadows,
     )
     webgpu_upload_lit_primitive_mesh_resource(marked_key, vertices)
-    uploaded_primitive_mesh_resources.add(marked_key)
+    uploaded_primitive_mesh_resources.insert(marked_key)
   }
   marked_key
 }

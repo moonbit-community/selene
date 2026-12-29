@@ -437,7 +437,7 @@ fn tiled_world_collect_maps(source_world : TiledWorld) -> Array[TiledWorldMap] {
     if resolved_paths.contains(resolved) {
       continue
     }
-    resolved_paths.add(resolved)
+    resolved_paths.insert(resolved)
     maps.push(world_map)
   }
   for world_map in tiled_world_expand_patterns(source_world) {
@@ -445,7 +445,7 @@ fn tiled_world_collect_maps(source_world : TiledWorld) -> Array[TiledWorldMap] {
     if resolved_paths.contains(resolved) {
       continue
     }
-    resolved_paths.add(resolved)
+    resolved_paths.insert(resolved)
     maps.push(world_map)
   }
   maps
@@ -514,7 +514,7 @@ fn tiled_world_asset_file_names(source_world : TiledWorld) -> Array[String] {
       None => normalized
     }
     if !seen.contains(name) {
-      seen.add(name)
+      seen.insert(name)
       file_names.push(name)
     }
   }

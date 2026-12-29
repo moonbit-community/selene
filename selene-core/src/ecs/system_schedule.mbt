@@ -262,7 +262,7 @@ fn sort_systems_by_set(
     if edges.contains(to) {
       return
     }
-    edges.add(to)
+    edges.insert(to)
     indegree.set(to, indegree.get(to).unwrap_or(0) + 1)
   }
 
@@ -305,7 +305,7 @@ fn sort_systems_by_set(
         continue
       }
       progressed = true
-      processed.add(key)
+      processed.insert(key)
       sorted_keys.push(key)
       for target in outgoing.get(key).unwrap_or(Set([])) {
         let degree = indegree.get(target).unwrap_or(0)
@@ -317,7 +317,7 @@ fn sort_systems_by_set(
     }
     for key in sorted_candidates {
       if !processed.contains(key) {
-        processed.add(key)
+        processed.insert(key)
         sorted_keys.push(key)
       }
     }

@@ -47,13 +47,17 @@ jobs:
 
       - name: Test release workflow and ECS public API
         if: ${{ matrix.os == 'ubuntu-latest' }}
-        run: python3 -m unittest discover -s tests -p 'test_*.py'
+        run: |
+          moon run --target native tests/test_publish.mbtx
+          moon run --target wasm tests/test_ecs_api.mbtx
 
       - name: Check formatting
         if: ${{ matrix.os == 'ubuntu-latest' }}
         run: |
           moon fmt --check
           moon fmt publish.mbtx --check
+          moon fmt tests/test_ecs_api.mbtx --check
+          moon fmt tests/test_publish.mbtx --check
 
       - name: selene-core
         run: |

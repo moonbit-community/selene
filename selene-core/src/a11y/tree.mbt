@@ -173,7 +173,7 @@ fn collect_semantic_descendants(
   seen : @set.Set[@ecs.Entity],
 ) -> Unit {
   if get_a11y(state~, root) is Some(_) && !seen.contains(root) {
-    seen.add(root)
+    seen.insert(root)
     ordered.push(root)
   }
   for child in ui_children(state~, root) {
@@ -197,7 +197,7 @@ fn collect_ordered_semantic_entities(state~ : A11yTree) -> Array[@ecs.Entity] {
   for entity, _ in query_a11y {
     guard get_a11y(state~, entity) is Some(_) else { continue }
     if !seen.contains(entity) {
-      seen.add(entity)
+      seen.insert(entity)
       ordered.push(entity)
     }
   }

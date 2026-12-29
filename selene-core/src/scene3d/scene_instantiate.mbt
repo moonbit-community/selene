@@ -275,7 +275,7 @@ fn report_scene_load_failure(path : String, message : String) -> Unit {
   if reported_scene_load_failures.contains(key) {
     return
   }
-  reported_scene_load_failures.add(key)
+  reported_scene_load_failures.insert(key)
   println("[selene][scene3d-error] \{message}: \{path}")
 }
 
@@ -455,7 +455,7 @@ fn assign_scene_node_target_ids(
   } else {
     path_base
   }
-  seen_paths.add(path)
+  seen_paths.insert(path)
   output.set(node_index, AnimationTargetId(path))
   for child_index in node.children {
     assign_scene_node_target_ids(

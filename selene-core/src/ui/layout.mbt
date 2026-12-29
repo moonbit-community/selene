@@ -482,7 +482,7 @@ fn apply_layout_recursive(
     .map(fn(config) { config.use_rounding })
     .unwrap_or(inherited_use_rounding)
   let layout = chicle.layout(node_id) catch { _ => return }
-  projected.add(entity)
+  projected.insert(entity)
 
   let logical_pos = parent_layout_origin +
     Vec2(layout.location.x, layout.location.y)

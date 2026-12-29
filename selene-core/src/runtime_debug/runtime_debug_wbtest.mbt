@@ -38,7 +38,7 @@ test "input queue supports event injection and fallback polling" {
     inspect(queued_input_count(), content="0")
     let fallback = consume_injected_input_or(fn() {
       let snapshot = @inputs.InputSnapshot()
-      snapshot.pressed_keys.add(KeyA)
+      snapshot.pressed_keys.insert(KeyA)
       snapshot
     })
     inspect(fallback.pressed_keys.contains(KeyA), content="true")

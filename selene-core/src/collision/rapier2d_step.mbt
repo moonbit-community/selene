@@ -437,7 +437,7 @@ fn update_area_contains(
   guard area.filter.matches_group(other_collider.filter.group) else { return }
   if intersecting {
     if !area.contains.contains(other) {
-      area.contains.add(other)
+      area.contains.insert(other)
       push_trigger_event(physics~, { area: area_entity, other, entered: true, })
     }
   } else if area.contains.contains(other) {
@@ -523,7 +523,7 @@ fn process_trigger_events(physics~ : PhysicsStep2D) -> Unit {
       guard entity_from_collider_handle(physics~, handle) is Some(other) else {
         continue
       }
-      intersecting_entities.add(other)
+      intersecting_entities.insert(other)
       update_area_contains(physics~, area_entity, other, true)
     }
     let exiting_entities : Array[@ecs.Entity] = []
