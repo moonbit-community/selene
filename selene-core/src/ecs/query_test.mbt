@@ -93,14 +93,16 @@ test "filters require a World and cannot expose its component store" {
 }
 
 ///|
-test "panic point writes cannot add a component" {
+#panic
+test "point writes cannot add a component" {
   let world = @ecs.World()
   let entity = @ecs_test.spawn1(world, Position(1))
   world.set_component(entity, Speed(2))
 }
 
 ///|
-test "panic point writes cannot target another World" {
+#panic
+test "point writes cannot target another World" {
   let first = @ecs.World()
   let second = @ecs.World()
   let entity = @ecs_test.spawn1(first, Position(1))
@@ -108,7 +110,8 @@ test "panic point writes cannot target another World" {
 }
 
 ///|
-test "panic point writes reject a deleted generation after slot reuse" {
+#panic
+test "point writes reject a deleted generation after slot reuse" {
   let world = @ecs.World()
   let old = @ecs_test.spawn1(world, Position(1))
   @ecs.Schedule()
@@ -121,7 +124,8 @@ test "panic point writes reject a deleted generation after slot reuse" {
 }
 
 ///|
-test "panic filters reject another World's identity" {
+#panic
+test "filters reject another World's identity" {
   let first = @ecs.World()
   let second = @ecs.World()
   let foreign : @ecs.Without[Speed] = Without(second)
@@ -341,7 +345,8 @@ test "early exit discarded and nested query iterators do not retain locks" {
 }
 
 ///|
-test "panic an escaped read column expires after its callback" {
+#panic
+test "an escaped read column expires after its callback" {
   let world = @ecs.World()
   ignore(@ecs_test.spawn1(world, Position(1)))
   let query : @ecs.Query[@ecs.Single[Position]] = world.query1()
@@ -351,7 +356,8 @@ test "panic an escaped read column expires after its callback" {
 }
 
 ///|
-test "panic an escaped write column expires after its callback" {
+#panic
+test "an escaped write column expires after its callback" {
   let world = @ecs.World()
   ignore(@ecs_test.spawn1(world, Position(1)))
   let query : @ecs.Query[@ecs.Single[Position]] = world.query1()
@@ -361,7 +367,8 @@ test "panic an escaped write column expires after its callback" {
 }
 
 ///|
-test "panic iter rejects a spawn before its first advance" {
+#panic
+test "iter rejects a spawn before its first advance" {
   let world = @ecs.World()
   let query : @ecs.Query[@ecs.Single[Position]] = world.query1()
   let entries = query.iter()
@@ -370,7 +377,8 @@ test "panic iter rejects a spawn before its first advance" {
 }
 
 ///|
-test "panic iter2 rejects deletion and reuse before reading the replacement" {
+#panic
+test "iter2 rejects deletion and reuse before reading the replacement" {
   let world = @ecs.World()
   let first = @ecs_test.spawn1(world, Position(1))
   ignore(@ecs_test.spawn1(world, Position(2)))
@@ -389,7 +397,8 @@ test "panic iter2 rejects deletion and reuse before reading the replacement" {
 }
 
 ///|
-test "panic keys rejects deletion before advancing linked order entries" {
+#panic
+test "keys rejects deletion before advancing linked order entries" {
   let world = @ecs.World()
   ignore(@ecs_test.spawn1(world, Position(1)))
   let query : @ecs.Query[@ecs.Single[Position]] = world.query1()
@@ -443,7 +452,8 @@ test "filtered point writes use their own World without changing the active Worl
 }
 
 ///|
-test "panic a query cannot insert a missing component through a point write" {
+#panic
+test "a query cannot insert a missing component through a point write" {
   let world = @ecs.World()
   let entity = @ecs.commands(world).spawn1(Position(1))
   @ecs.Schedule().run(world)
@@ -452,7 +462,8 @@ test "panic a query cannot insert a missing component through a point write" {
 }
 
 ///|
-test "panic a query cannot point-write a filtered-out entity" {
+#panic
+test "a query cannot point-write a filtered-out entity" {
   let world = @ecs.World()
   let entity = @ecs.commands(world).spawn1(Position(1))
   @ecs.Schedule().run(world)
@@ -464,7 +475,8 @@ test "panic a query cannot point-write a filtered-out entity" {
 }
 
 ///|
-test "panic a query cannot point-write a foreign entity" {
+#panic
+test "a query cannot point-write a foreign entity" {
   let world = @ecs.World()
   let other = @ecs.World()
   let entity = @ecs.commands(other).spawn1(Position(1))
@@ -474,7 +486,8 @@ test "panic a query cannot point-write a foreign entity" {
 }
 
 ///|
-test "panic a query cannot point-write a recycled generation" {
+#panic
+test "a query cannot point-write a recycled generation" {
   let world = @ecs.World()
   let commands = @ecs.commands(world)
   let entity = commands.spawn1(Position(1))

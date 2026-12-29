@@ -111,7 +111,8 @@ test "generation rejects every previous occupant while the same slot is live aga
 }
 
 ///|
-test "panic a stale handle cannot overwrite its replacement's component" {
+#panic
+test "a stale handle cannot overwrite its replacement's component" {
   let world = World()
   set_current_world(world)
   let values : ComponentStore[Int32] = ComponentStore(world)

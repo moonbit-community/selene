@@ -122,7 +122,8 @@ test "deferred children link in spawn order and cancel if their parent is delete
 }
 
 ///|
-test "panic deferred spawn rejects a parent in another World" {
+#panic
+test "deferred spawn rejects a parent in another World" {
   let parent = @ecs_test.spawn(World(), ())
   ignore(@ecs.commands(World()).spawn((), parent~))
 }
@@ -214,7 +215,8 @@ test "draft commands preserve pending parent order and later value writes" {
 }
 
 ///|
-test "panic a draft cannot be queued in another World" {
+#panic
+test "a draft cannot be queued in another World" {
   let first = @ecs.World()
   let second = @ecs.World()
   let draft = @ecs.commands(first).draft()

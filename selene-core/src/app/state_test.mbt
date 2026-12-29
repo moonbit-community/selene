@@ -217,7 +217,8 @@ test "the same condition selects the executing World's state" {
 }
 
 ///|
-test "panic lifecycle registration without state initialization fails" {
+#panic
+test "lifecycle registration without state initialization fails" {
   @app.App()
   .with_world(World())
   .add_on_enter(Phase::Playing, fn(_ : Unit) { () })

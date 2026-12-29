@@ -65,7 +65,8 @@ test "resource keys of the same type keep distinct values" {
 }
 
 ///|
-test "panic reading a required resource before insertion fails" {
+#panic
+test "reading a required resource before insertion fails" {
   let world = @ecs.World()
   let value : Score = world.resource()
   ignore(value)

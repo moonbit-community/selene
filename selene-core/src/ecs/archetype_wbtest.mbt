@@ -195,21 +195,24 @@ test "three to five column queries follow new tables and recycled slots" {
 }
 
 ///|
-test "panic joined queries reject stores from another world" {
+#panic
+test "joined queries reject stores from another world" {
   let own : ComponentStore[Int32] = ComponentStore(World())
   let foreign : ComponentStore[Int32] = ComponentStore(World())
   ignore(make_query5(own, own, own, own, foreign))
 }
 
 ///|
-test "panic a value write cannot add a column to an entity" {
+#panic
+test "a value write cannot add a column to an entity" {
   let world = World()
   let store : ComponentStore[Int32] = ComponentStore(world)
   store.set(world.spawn(()), 1)
 }
 
 ///|
-test "panic a value write cannot address an entity from another World" {
+#panic
+test "a value write cannot address an entity from another World" {
   let world = World()
   let store : ComponentStore[Int32] = ComponentStore(world)
   let other = World()

@@ -78,7 +78,8 @@ test "entity side tables distinguish Worlds and generations while retaining orph
 }
 
 ///|
-test "panic entity side tables reject writes from a different World" {
+#panic
+test "entity side tables reject writes from a different World" {
   let first = @ecs.World()
   let second = @ecs.World()
   let table : @ecs.EntityTable[Int32] = EntityTable(first)
@@ -86,7 +87,8 @@ test "panic entity side tables reject writes from a different World" {
 }
 
 ///|
-test "panic stale entity side table writes cannot replace a newer generation" {
+#panic
+test "stale entity side table writes cannot replace a newer generation" {
   let previous = @ecs.current_world()
   defer (match previous {
     Some(world) => @ecs.set_current_world(world)
