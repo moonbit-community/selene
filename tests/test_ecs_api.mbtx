@@ -1,0 +1,842 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+suberror TestFailure {
+  Failed(String)
+}
+
+///|
+let component_prelude : String =
+  #|
+  #|pub(all) struct Position(Int)
+  #|let position_key : @ecs.ComponentKey[Position] = ComponentKey()
+  #|impl @ecs.Component for Position with component_key() { position_key }
+  #|
+
+///|
+struct ApiContext {
+  consumer : String
+}
+
+///|
+struct CommandOutput {
+  exit_code : Int32
+  stdout : String
+  stderr : String
+}
+
+///|
+fn CommandOutput::combined(self : CommandOutput) -> String {
+  self.stdout + self.stderr
+}
+
+///|
+struct Runner {
+  mut total : Int32
+  mut failed : Int32
+}
+
+///|
+async fn Runner::test_case(
+  self : Runner,
+  name : String,
+  body : async () -> Unit,
+) -> Unit {
+  self.total += 1
+  try {
+    body()
+    println("\{name} ... ok")
+  } catch {
+    Failed(msg) => {
+      self.failed += 1
+      @stdio.stderr.text.write("\{name} ... FAIL\n\{msg}\n")
+    }
+    err => {
+      self.failed += 1
+      @stdio.stderr.text.write("\{name} ... ERROR\n\{err}\n")
+    }
+  }
+}
+
+///|
+async fn Runner::subtest(
+  self : Runner,
+  suite : String,
+  name : String,
+  body : async () -> Unit,
+) -> Unit {
+  self.total += 1
+  body() catch {
+    Failed(msg) => {
+      self.failed += 1
+      @stdio.stderr.text.write("  \{suite} (\{name}) ... FAIL\n\{msg}\n")
+    }
+    err => {
+      self.failed += 1
+      @stdio.stderr.text.write("  \{suite} (\{name}) ... ERROR\n\{err}\n")
+    }
+  }
+}
+
+///|
+fn fail(msg : String) -> Unit raise TestFailure {
+  raise Failed(msg)
+}
+
+///|
+fn assert_eq_int(
+  actual : Int32,
+  expected : Int32,
+  detail : String,
+) -> Unit raise TestFailure {
+  if actual != expected {
+    fail("expected exit code \{expected}, got \{actual}:\n\{detail}")
+  }
+}
+
+///|
+fn assert_ne_int(
+  actual : Int32,
+  unexpected : Int32,
+  detail : String,
+) -> Unit raise TestFailure {
+  if actual == unexpected {
+    fail("expected exit code != \{unexpected}, got \{actual}:\n\{detail}")
+  }
+}
+
+///|
+fn assert_contains(
+  haystack : String,
+  needle : String,
+) -> Unit raise TestFailure {
+  if !haystack.contains(needle) {
+    fail("expected output to contain \{needle.escape()}, got:\n\{haystack}")
+  }
+}
+
+///|
+async fn find_repo_root() -> String {
+  let cwd = @env.current_dir().unwrap_or(".")
+  let mut dir = @path.Path(@fs.realpath(cwd))
+  for _ in 0..<8 {
+    let marker = (dir / @path.Path("selene-core/moon.mod")).to_string()
+    if @fs.exists(marker) {
+      return dir.to_string()
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  raise Failed(
+    "Could not locate repository root containing selene-core/moon.mod",
+  )
+}
+
+///|
+fn extract_version(mod_text : String) -> String raise TestFailure {
+  for line in mod_text.replace_all(old="\r\n", new="\n").split("\n") {
+    match re"^version = \"([^\"]+)\"".execute(line) {
+      Some(matched) => return matched.group(1).unwrap().to_owned()
+      None => ()
+    }
+  }
+  raise Failed("Could not find version in selene-core/moon.mod")
+}
+
+///|
+fn ApiContext::manifest_path(self : ApiContext) -> String {
+  (@path.Path(self.consumer) / @path.Path("moon.pkg")).to_string()
+}
+
+///|
+fn ApiContext::access_path(self : ApiContext) -> String {
+  (@path.Path(self.consumer) / @path.Path("access.mbt")).to_string()
+}
+
+///|
+async fn ApiContext::with_manifest_append(
+  self : ApiContext,
+  extra : String,
+  body : async () -> Unit,
+) -> Unit {
+  let manifest = self.manifest_path()
+  let original = @fs.read_text(manifest)
+  @fs.write_text(manifest, original + extra, create_mode=CreateOrTruncate)
+  defer @async.protect_from_cancel(() => {
+    @fs.write_text(manifest, original, create_mode=CreateOrTruncate)
+  })
+  body()
+}
+
+///|
+async fn ApiContext::compile(
+  self : ApiContext,
+  body : String,
+  strict~ : Bool = true,
+) -> CommandOutput {
+  let source = component_prelude +
+    "\npub fn exercise(world : @ecs.World) -> Unit {\n" +
+    body +
+    "\n}\n"
+  @fs.write_text(self.access_path(), source, create_mode=CreateOrTruncate)
+  let args : Array[String] = [
+    "check", "--target", "wasm", "--no-mbti", "--output-json",
+  ]
+  if strict {
+    args.push("--deny-warn")
+    args.push("--warn-list")
+    args.push("+73")
+  }
+  let res = @async.with_timeout(120_000, () => {
+    @process.run(
+      "moon",
+      args,
+      cwd=self.consumer,
+      stdout=Collect,
+      stderr=Collect,
+      accepted_exit_code=_ => true,
+    )
+  })
+  {
+    exit_code: res.exit_code,
+    stdout: res.stdout_text(),
+    stderr: res.stderr_text(),
+  }
+}
+
+///|
+async fn ApiContext::run_program(
+  self : ApiContext,
+  source : String,
+  state~ : Bool = false,
+) -> CommandOutput {
+  let extra = "\nimport { \"Milky2018/selene/app\" }\npkgtype(kind: \"executable\")\n" +
+    (if state { "\nimport { \"Milky2018/selene/state\" }\n" } else { "" })
+  let mut output : CommandOutput = { exit_code: -1, stdout: "", stderr: "", }
+  self.with_manifest_append(extra, () => {
+    @fs.write_text(
+      self.access_path(),
+      component_prelude + source,
+      create_mode=CreateOrTruncate,
+    )
+    let res = @async.with_timeout(120_000, () => {
+      @process.run(
+        "moon",
+        ["run", "--target", "wasm", "."],
+        cwd=self.consumer,
+        stdout=Collect,
+        stderr=Collect,
+        accepted_exit_code=_ => true,
+      )
+    })
+    output = {
+      exit_code: res.exit_code,
+      stdout: res.stdout_text(),
+      stderr: res.stderr_text(),
+    }
+  })
+  output
+}
+
+///|
+fn has_diagnostic_error_with_symbol(
+  output : String,
+  symbol : String,
+) -> Bool raise TestFailure {
+  for line in output.replace_all(old="\r\n", new="\n").split("\n") {
+    if line.has_prefix("{\"$message_type\":\"diagnostic\"") {
+      let parsed = @json.parse(line) catch {
+        err => raise Failed("Failed to parse diagnostic JSON: \{err}\n\{line}")
+      }
+      match parsed {
+        Object(obj) =>
+          match (obj.get("level"), obj.get("message")) {
+            (Some(String("error")), Some(String(msg))) =>
+              if msg.contains(symbol) {
+                return true
+              }
+            _ => ()
+          }
+        _ => ()
+      }
+    }
+  }
+  false
+}
+
+///|
+async fn run_all_tests(ctx : ApiContext, runner : Runner) -> Unit {
+  runner.test_case("test_world_and_query_access_compiles", () => {
+    let result = ctx.compile(
+      (
+        #|  let commands = @ecs.commands(world)
+        #|  let entity = commands.spawn1(Position(1))
+        #|  let query : @ecs.Query[@ecs.Single[Position]] = world.query()
+        #|  commands.add(world => world.set_component(entity, Position(2)))
+        #|  ignore(query.get(entity))
+        #|  query.set(entity, Single(Position(4)))
+        #|  let pair : @ecs.Query[(Position, Position)] = world.query()
+        #|  for _, _ in pair {}
+        #|  let draft = @ecs.commands(world).draft()
+        #|  draft.add(Position(3))
+        #|  ignore(commands.spawn_draft(draft))
+        #|  try! @ecs.Schedule().add_exclusive_system(world => {
+        #|    ignore(world.id())
+        #|    commands.despawn(entity)
+        #|  }).run(world)
+      ),
+    )
+    assert_eq_int(result.exit_code, 0, result.combined())
+  })
+
+  runner.test_case("test_system_parameter_registration_compiles", () => {
+    let mut result : CommandOutput = { exit_code: -1, stdout: "", stderr: "", }
+    ctx.with_manifest_append("\nimport { \"Milky2018/selene/app\" }\n", () => {
+      result = ctx.compile(
+        (
+          #|  fn move_entities(query : @ecs.Query[(Position, Position)]) -> Unit {
+          #|    for _, _ in query {}
+          #|  }
+          #|  ignore(@app.App().with_world(world).add_system(Update, move_entities))
+        ),
+      )
+    })
+    assert_eq_int(result.exit_code, 0, result.combined())
+  })
+
+  let exec_cases : Array[(String, String)] = [
+    ("raw_schedule", "try! @ecs.run_schedule(world, _ => ())"),
+    (
+      "world_param", "ignore(@app.App().add_system(Update, fn(_ : @ecs.World) {}))",
+    ),
+    (
+      "unsupported_param", "ignore(@app.App().add_system(Update, fn(_ : Int) {}))",
+    ),
+    (
+      "old_query_adapter", "ignore(@ecs.query_system(fn(_ : @ecs.Query[@ecs.Single[Position]]) {}))",
+    ),
+    (
+      "old_query_registration", "ignore(@app.App().add_query_system(Update, fn(_ : @ecs.Query[@ecs.Single[Position]]) {}))",
+    ),
+    ("app_systems", "ignore(@app.App().systems)"),
+    (
+      "runtime_plan", "let plan : @app.RuntimePlan = abort(\"unreachable\"); ignore(plan)",
+    ),
+    (
+      "registered_system", "let entry : @app.RegisteredSystem = abort(\"unreachable\"); ignore(entry)",
+    ),
+    ("system_bind", "ignore(@ecs.System(@ecs.args0(() => ())).bind)"),
+    ("condition_bind", "ignore(@ecs.Condition(@ecs.args0(() => true)).bind)"),
+    ("schedule_groups", "ignore(@ecs.Schedule().groups)"),
+  ]
+  let exec_failed_before = runner.failed
+  ctx.with_manifest_append("\nimport { \"Milky2018/selene/app\" }\n", () => {
+    for item in exec_cases {
+      let (name, source) = item
+      runner.subtest("test_execution_internals_are_not_public", name, () => {
+        let result = ctx.compile(source, strict=false)
+        assert_ne_int(result.exit_code, 0, result.combined())
+      })
+    }
+  })
+  if runner.failed == exec_failed_before {
+    println("test_execution_internals_are_not_public ... ok")
+  }
+
+  runner.test_case("test_required_resource_failure_is_isolated", () => {
+    let result = ctx.run_program(
+      (
+        #|
+        #|struct Settings(Int)
+        #|let settings_key : @ecs.ResourceKey[Settings] = ResourceKey()
+        #|impl @ecs.Resource for Settings with resource_key() { settings_key }
+        #|fn main {
+        #|  let schedule = @ecs.Schedule().add_system(fn(settings : @ecs.Res[Settings]) {
+        #|    println(settings.get().0)
+        #|  })
+        #|  println("running uninitialized resource")
+        #|  try! schedule.run(@ecs.World())
+        #|}
+      ),
+    )
+    let output = result.combined()
+    assert_ne_int(result.exit_code, 0, output)
+    assert_contains(output, "running uninitialized resource")
+    assert_contains(output, "Resource is not initialized")
+  })
+
+  runner.test_case("test_uninitialized_state_condition_failure_is_isolated", () => {
+    let result = ctx.run_program(
+      (
+        #|
+        #|#derive(Eq)
+        #|enum Phase { Playing }
+        #|let phase_key : @state.StateKey[Phase] = StateKey()
+        #|impl @state.StateType for Phase with state_key() { phase_key }
+        #|fn main {
+        #|  let schedule = @ecs.Schedule().add_system(@ecs.args0(() => ()),
+        #|    run_if=@state.in_state(Phase::Playing))
+        #|  println("running uninitialized condition")
+        #|  try! schedule.run(@ecs.World())
+        #|}
+      ),
+      state=true,
+    )
+    let output = result.combined()
+    assert_ne_int(result.exit_code, 0, output)
+    assert_contains(output, "running uninitialized condition")
+    assert_contains(output, "State is not initialized")
+  })
+
+  let storage_cases : Array[(String, String, String)] = [
+    (
+      "component_store", "let store : @ecs.ComponentStore[Position] = @ecs.components()\n  ignore(store)",
+      "ComponentStore",
+    ),
+    ("global_components", "ignore(@ecs.components())", "components"),
+    ("world_components", "ignore(@ecs.components_in(world))", "components_in"),
+    ("key_store", "ignore(position_key.store_in(world))", "store_in"),
+    ("key_current_store", "ignore(position_key.store())", "store"),
+    (
+      "key_get", "ignore(position_key.get(@ecs.commands(world).spawn(())))", "get",
+    ),
+    (
+      "key_set", "position_key.set(@ecs.commands(world).spawn(()), Position(1))",
+      "set",
+    ),
+    (
+      "entity_metadata_storage", "ignore(@ecs.Entities(world).store)", "abstract type",
+    ),
+    (
+      "hierarchy_storage", "ignore(@ecs.Hierarchy(world).store)", "abstract type",
+    ),
+    (
+      "query_storage", "let query : @ecs.Query[@ecs.Single[Position]] = world.query()\n  ignore(query.storage)",
+      "abstract type",
+    ),
+    (
+      "joined_constructor", "ignore(@ecs.Query2(world.query(), world.query()))",
+      "Query2",
+    ),
+    (
+      "draft_store", "@ecs.commands(world).draft().add_to(world.query(), Position(1))",
+      "add_to",
+    ),
+    ("old_query_factory", "ignore(world.query2())", "query2"),
+    ("immediate_spawn", "ignore(world.spawn(()))", "spawn"),
+    ("immediate_spawn1", "ignore(world.spawn1(Position(1)))", "spawn1"),
+    (
+      "prepared_spawn", "let plan : @ecs.SpawnPlan[@ecs.Single[Position]] = @ecs.commands(world).prepare_spawn()\n  ignore(plan.spawn(Single(Position(1))))",
+      "spawn",
+    ),
+    ("draft_spawn", "ignore(@ecs.commands(world).draft().spawn())", "spawn"),
+    (
+      "immediate_delete", "ignore(@ecs.commands(world).spawn(()).delete())", "delete",
+    ),
+    ("immediate_destroy", "@ecs.commands(world).spawn(()).destroy()", "destroy"),
+    ("immediate_respawn", "@ecs.commands(world).spawn(()).respawn()", "respawn"),
+    (
+      "old_delete_command", "@ecs.commands(world).delete(@ecs.commands(world).spawn(()))",
+      "delete",
+    ),
+    (
+      "old_respawn_command", "@ecs.commands(world).respawn(@ecs.commands(world).spawn(()))",
+      "respawn",
+    ),
+    ("immediate_disable", "@ecs.commands(world).spawn(()).disable()", "disable"),
+    ("immediate_enable", "@ecs.commands(world).spawn(()).enable()", "enable"),
+    ("raw_flush", "@ecs.flush_commands(world)", "flush_commands"),
+    (
+      "lifecycle_flush", "@ecs.flush_entity_lifecycle(world)", "flush_entity_lifecycle",
+    ),
+    ("world_storage", "ignore(world.storage)", "storage"),
+    ("runtime_flush", "@ecs.runtime_flush({}, world)", "runtime_flush"),
+    ("runtime_spawn", "ignore(world.runtime_spawn({}, ()))", "runtime_spawn"),
+    (
+      "runtime_spawn1", "ignore(world.runtime_spawn1({}, Position(1)))", "runtime_spawn1",
+    ),
+    (
+      "runtime_prepared_spawn", "let plan : @ecs.SpawnPlan[@ecs.Single[Position]] = @ecs.commands(world).prepare_spawn()\n  ignore(plan.runtime_spawn({}, Single(Position(1))))",
+      "runtime_spawn",
+    ),
+    (
+      "runtime_draft_spawn", "ignore(@ecs.commands(world).draft().runtime_spawn({}))",
+      "runtime_spawn",
+    ),
+    (
+      "runtime_delete", "ignore(@ecs.commands(world).spawn(()).runtime_delete({}))",
+      "runtime_delete",
+    ),
+    (
+      "runtime_destroy", "@ecs.commands(world).spawn(()).runtime_destroy({})", "runtime_destroy",
+    ),
+    (
+      "runtime_respawn", "@ecs.commands(world).spawn(()).runtime_respawn({})", "runtime_respawn",
+    ),
+    (
+      "old_row_callback", "let query : @ecs.Query[@ecs.Single[Position]] = world.query1()\n  query.for_each((_, _) => ())",
+      "for_each",
+    ),
+    (
+      "old_batch_traversal", "let query : @ecs.Query[@ecs.Single[Position]] = world.query1()\n  query.for_each_batch(_ => ())",
+      "for_each_batch",
+    ),
+    (
+      "old_first_column_write", "let query : @ecs.Query[(Position, Position)] = world.query()\n  query.for_each_batch_mut_a(_ => ())",
+      "for_each_batch_mut_a",
+    ),
+    (
+      "read_column_write", "let query : @ecs.Query[@ecs.Single[Position]] = world.query1()\n  query.batches(batch => { let column : @ecs.ReadColumn[Position] = batch.read_column(); column.set(0, Position(1)) })",
+      "set",
+    ),
+    (
+      "column_storage", "let query : @ecs.Query[@ecs.Single[Position]] = world.query1()\n  query.batches(batch => { let column : @ecs.ReadColumn[Position] = batch.read_column(); ignore(column.values) })",
+      "abstract type",
+    ),
+    (
+      "store_spawn", "let query : @ecs.Query[@ecs.Single[Position]] = world.query()\n  ignore(query.spawn_plan(world))",
+      "spawn_plan",
+    ),
+  ]
+  let storage_failed_before = runner.failed
+  for item in storage_cases {
+    let (name, source, symbol) = item
+    runner.subtest("test_storage_access_is_rejected_outside_ecs", name, () => {
+      let result = ctx.compile(source)
+      let output = result.combined()
+      assert_ne_int(result.exit_code, 0, output)
+      if !has_diagnostic_error_with_symbol(output, symbol) {
+        fail(
+          "expected diagnostic error mentioning \{symbol.escape()}, got:\n\{output}",
+        )
+      }
+    })
+  }
+  if runner.failed == storage_failed_before {
+    println("test_storage_access_is_rejected_outside_ecs ... ok")
+  }
+
+  runner.test_case("test_app_driver_cannot_flush_during_batch_callbacks", () => {
+    let result = ctx.run_program(
+      (
+        #|
+        #|fn main {
+        #|  let world = @ecs.World()
+        #|  ignore(@ecs.commands(world).spawn1(Position(1)))
+        #|  let app = @app.App().with_world(world)
+        #|  app.run_frames(1)
+        #|  let query : @ecs.Query[@ecs.Single[Position]] = world.query1()
+        #|  query.batches(_ => {
+        #|    println("entered batch callback")
+        #|    app.run_frames(1)
+        #|  })
+        #|}
+      ),
+    )
+    let output = result.combined()
+    assert_ne_int(result.exit_code, 0, output)
+    assert_contains(output, "entered batch callback")
+    assert_contains(output, "App execution is forbidden inside a query batch")
+  })
+
+  let internal_failed_before = runner.failed
+  for pkg in ["ecs_test", "state_runtime"] {
+    runner.subtest("test_internal_execution_packages_cannot_be_imported", pkg, () => {
+      let mut result : CommandOutput = {
+        exit_code: -1,
+        stdout: "",
+        stderr: "",
+      }
+      ctx.with_manifest_append(
+        "\nimport { \"Milky2018/selene/internal/\{pkg}\" }\n",
+        () => result = ctx.compile("ignore(world.id())", strict=false),
+      )
+      let output = result.combined()
+      assert_ne_int(result.exit_code, 0, output)
+      assert_contains(output, "internal")
+    })
+  }
+  if runner.failed == internal_failed_before {
+    println("test_internal_execution_packages_cannot_be_imported ... ok")
+  }
+
+  let state_failed_before = runner.failed
+  ctx.with_manifest_append("\nimport { \"Milky2018/selene/state\" }\n", () => {
+    let cases : Array[(String, String)] = [
+      (
+        "try! @state.advance(world, on_exit=_ => (), on_enter=_ => ())", "advance",
+      ),
+      (
+        "try! @state.runtime_advance({}, world, on_exit=_ => (), on_enter=_ => ())",
+        "runtime_advance",
+      ),
+    ]
+    for item in cases {
+      let (source, symbol) = item
+      runner.subtest("test_manual_state_execution_is_not_public", symbol, () => {
+        let result = ctx.compile(source, strict=false)
+        let output = result.combined()
+        assert_ne_int(result.exit_code, 0, output)
+        assert_contains(output, symbol + " not found")
+      })
+    }
+  })
+  if runner.failed == state_failed_before {
+    println("test_manual_state_execution_is_not_public ... ok")
+  }
+
+  runner.test_case(
+    "test_deferred_commands_do_not_invalidate_ordinary_or_batch_iteration",
+    () => {
+      let result = ctx.run_program(
+        (
+          #|
+          #|fn main {
+          #|  let world = @ecs.World()
+          #|  let commands = @ecs.commands(world)
+          #|  ignore(commands.spawn1(Position(1)))
+          #|  ignore(commands.spawn1(Position(2)))
+          #|  let query : @ecs.Query[@ecs.Single[Position]] = world.query1()
+          #|  guard query.is_empty() else { abort("spawn was immediate") }
+          #|  let app = @app.App().with_world(world)
+          #|  app.run_frames(1)
+          #|  let mut visited = 0
+          #|  for entity, Single(position) in query {
+          #|    visited += 1
+          #|    commands.despawn(entity)
+          #|    ignore(commands.spawn1(Position(position.0 + 10)))
+          #|  }
+          #|  guard visited == 2 && query.length() == 2 else { abort("commands changed rows") }
+          #|  app.run_frames(1)
+          #|  let mut sum = 0
+          #|  query.batches(batch => {
+          #|    let values : @ecs.ReadColumn[Position] = batch.read_column()
+          #|    for row in 0..<batch.length() {
+          #|      sum += values[row].0
+          #|      commands.despawn(batch.entity(row))
+          #|    }
+          #|  })
+          #|  guard sum == 23 && query.length() == 2 else { abort("batch changed rows") }
+          #|  app.run_frames(1)
+          #|  guard query.is_empty() else { abort("delete did not flush") }
+          #|  println("deferred traversal passed")
+          #|}
+        ),
+      )
+      assert_eq_int(result.exit_code, 0, result.combined())
+      assert_contains(result.stdout, "deferred traversal passed")
+    },
+  )
+
+  runner.test_case("test_query_for_loops_compile", () => {
+    let result = ctx.compile(
+      (
+        #|  ignore(@ecs.commands(world).spawn1(Position(1)))
+        #|  let query : @ecs.Query[@ecs.Single[Position]] = world.query1()
+        #|  for (entity, Single(position)) in query {
+        #|    world.set_component(entity, Position(position.0 + 1))
+        #|  }
+        #|  for entity, Single(position) in query {
+        #|    world.set_component(entity, Position(position.0 + 1))
+        #|  }
+        #|  let entries : Iter[(@ecs.Entity, @ecs.Single[Position])] = query.iter()
+        #|  ignore(entries.take(1).collect())
+      ),
+    )
+    assert_eq_int(result.exit_code, 0, result.combined())
+  })
+
+  let iter_failed_before = runner.failed
+  let iter_ops : Array[(String, String)] = [
+    ("", "ignore(commands.spawn1(Position(3)))"),
+    ("", "ignore(commands.spawn((Position(3), Speed(4))))"),
+    (
+      "", "commands.despawn(first); app.run_frames(1); ignore(commands.spawn1(Position(3)))",
+    ),
+    ("", "commands.disable(first)"),
+    ("commands.disable(first); app.run_frames(1)", "commands.enable(first)"),
+  ]
+  for iterator in ["iter", "iter2"] {
+    for item in iter_ops {
+      let (setup, operation) = item
+      runner.subtest(
+        "test_query_iterators_reject_structural_invalidation",
+        "\{iterator}: \{operation}",
+        () => {
+          let prefix =
+            #|
+            #|pub(all) struct Speed(Int)
+            #|let speed_key : @ecs.ComponentKey[Speed] = ComponentKey()
+            #|impl @ecs.Component for Speed with fn component_key() { speed_key }
+            #|fn main {
+            #|  let world = @ecs.World()
+            #|  let commands = @ecs.commands(world)
+            #|  let first = commands.spawn1(Position(1))
+            #|  ignore(first)
+            #|  let speeds : @ecs.Query[@ecs.Single[Speed]] = world.query1()
+            #|  ignore(speeds)
+            #|  ignore(commands.spawn1(Position(2)))
+            #|  let app = @app.App().with_world(world)
+            #|  app.run_frames(1)
+            #|  let query : @ecs.Query[@ecs.Single[Position]] = world.query1()
+            #|  
+          let source = prefix +
+            setup +
+            "\n  let entries = query.\{iterator}()\n  ignore(entries.next())\n  " +
+            operation +
+            "\n  app.run_frames(1)\n  println(\"advancing invalidated iterator\")\n  ignore(entries.next())\n}\n"
+          let result = ctx.run_program(source)
+          let output = result.combined()
+          assert_ne_int(result.exit_code, 0, output)
+          assert_contains(output, "advancing invalidated iterator")
+          assert_contains(
+            output, "query iterator invalidated by structural changes in its World",
+          )
+        },
+      )
+    }
+  }
+  if runner.failed == iter_failed_before {
+    println("test_query_iterators_reject_structural_invalidation ... ok")
+  }
+
+  runner.test_case("test_batch_cannot_access_an_undeclared_component", () => {
+    let result = ctx.run_program(
+      (
+        #|
+        #|pub(all) struct Speed(Int)
+        #|let speed_key : @ecs.ComponentKey[Speed] = ComponentKey()
+        #|impl @ecs.Component for Speed with component_key() { speed_key }
+        #|fn main {
+        #|  let world = @ecs.World()
+        #|  ignore(@ecs.commands(world).spawn((Position(1), Speed(2))))
+        #|  @app.App().with_world(world).run_frames(1)
+        #|  let query : @ecs.Query[@ecs.Single[Position]] = world.query1()
+        #|  query.batches(batch => {
+        #|    println("entered query callback")
+        #|    let speed : @ecs.WriteColumn[Speed] = batch.write_column()
+        #|    ignore(speed.length())
+        #|  })
+        #|}
+      ),
+    )
+    let output = result.combined()
+    assert_ne_int(result.exit_code, 0, output)
+    assert_contains(output, "entered query callback")
+    assert_contains(output, "component is not declared in this query")
+  })
+
+  let disabled_setup =
+    #|
+    #|fn main {
+    #|  let world = @ecs.World()
+    #|  let commands = @ecs.commands(world)
+    #|  let active = commands.spawn1(Position(1))
+    #|  let inactive = commands.spawn1(Position(2))
+    #|  try! @ecs.Schedule().run(world)
+    #|  commands.disable(inactive)
+    #|  try! @ecs.Schedule().run(world)
+    #|  let query : @ecs.Query[@ecs.Single[Position]] = world.query1()
+    #|  ignore(active)
+    #|
+  let disabled_cases : Array[(String, String, String)] = [
+    (
+      "point_write", "query.set(inactive, Single(Position(3)))", "entity does not match this query",
+    ),
+    (
+      "row_read", "query.batches(batch => ignore(batch.get(batch.length())))", "query batch row out of bounds",
+    ),
+    (
+      "column_read", "query.batches(batch => { let values : @ecs.ReadColumn[Position] = batch.read_column(); ignore(values[values.length()]) })",
+      "query batch row out of bounds",
+    ),
+    (
+      "column_write", "query.batches(batch => { let values : @ecs.WriteColumn[Position] = batch.write_column(); values[values.length()] = Position(3) })",
+      "query batch row out of bounds",
+    ),
+  ]
+  let disabled_failed_before = runner.failed
+  for item in disabled_cases {
+    let (name, operation, expected) = item
+    runner.subtest(
+      "test_normal_batch_views_cannot_access_disabled_rows",
+      name,
+      () => {
+        let result = ctx.run_program(disabled_setup + operation + "\n}\n")
+        let output = result.combined()
+        assert_ne_int(result.exit_code, 0, output)
+        assert_contains(output, expected)
+      },
+    )
+  }
+  if runner.failed == disabled_failed_before {
+    println("test_normal_batch_views_cannot_access_disabled_rows ... ok")
+  }
+}
+
+///|
+async fn run_suite(repo : String) -> Int32 {
+  let root = @fs.tmpdir(prefix="selene-ecs-api-")
+  defer @fs.remove(root, recursive=true, allow_missing=true)
+  let runner : Runner = { total: 0, failed: 0, }
+  try {
+    let consumer = (@path.Path(root) / @path.Path("consumer")).to_string()
+    @fs.mkdir(consumer, recursive=true, allow_existing=true)
+    let core_path = (@path.Path(repo) / @path.Path("selene-core")).to_string()
+    let members : Json = @json.to_json([core_path, "./consumer"])
+    @fs.write_text(
+      (@path.Path(root) / @path.Path("moon.work")).to_string(),
+      "members = \{members.stringify()}\n",
+      create_mode=CreateOrTruncate,
+    )
+    let mod_text = @fs.read_text(
+      (@path.Path(repo) / @path.Path("selene-core/moon.mod")).to_string(),
+    )
+    let version = extract_version(mod_text)
+    @fs.write_text(
+      (@path.Path(consumer) / @path.Path("moon.mod")).to_string(),
+      "name = \"selene/api-test\"\nimport { \"Milky2018/selene@\{version}\" }\n",
+      create_mode=CreateOrTruncate,
+    )
+    @fs.write_text(
+      (@path.Path(consumer) / @path.Path("moon.pkg")).to_string(),
+      "import { \"Milky2018/selene/ecs\" }\n",
+      create_mode=CreateOrTruncate,
+    )
+    let ctx : ApiContext = { consumer, }
+    run_all_tests(ctx, runner)
+  } catch {
+    err => {
+      @stdio.stderr.text.write("Fatal error: \{err}\n")
+      return 1
+    }
+  }
+  println("Ran \{runner.total} checks (\{runner.failed} failed)")
+  if runner.failed > 0 {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+fn main {
+  let repo = find_repo_root()
+  let exit_code = run_suite(repo)
+  if exit_code != 0 {
+    @env.exit(exit_code)
+  }
+}

@@ -44,7 +44,7 @@ The `latest` toolchain must pass without warnings.
 If you change `publish.mbtx`, also run:
 
 ```sh
-python3 -m unittest discover -s tests -p 'test_publish.py'
+moon run --target native tests/test_publish.mbtx
 ```
 
 These tests compile the script and simulate its `moon`, `moonx`, and `git` commands.
