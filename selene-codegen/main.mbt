@@ -128,8 +128,7 @@ fn hide_method(
 async fn check_source(input : String) -> Unit {
   if input.has_suffix(".g.mbt") {
     let source = input[:input.length() - ".g.mbt".length()].to_owned() + ".mbt"
-    if !@fs.exists(source) &&
-      @fs.read_file(input).text().has_prefix(GENERATED_HEADER) {
+    if !@fs.exists(source) && @fs.read_text(input).has_prefix(GENERATED_HEADER) {
       raise InvalidInput(
         "\{input}: generated companion has no source file \{source}",
       )
@@ -140,9 +139,9 @@ async fn check_source(input : String) -> Unit {
     raise InvalidInput("\{input}: expected a MoonBit source file")
   }
   let output = input[:input.length() - ".mbt".length()].to_owned() + ".g.mbt"
-  let source = @fs.read_file(input).text()
+  let source = @fs.read_text(input)
   let existing = if @fs.exists(output) {
-    Some(@fs.read_file(output).text())
+    Some(@fs.read_text(output))
   } else {
     None
   }
@@ -182,18 +181,18 @@ async fn run_cli(args : Array[String]) -> Unit {
     output.has_suffix(".g.mbt") else {
     raise InvalidInput("expected an .mbt source and a separate .g.mbt output")
   }
-  let generated = generate(@fs.read_file(input).text(), input)
-  if @fs.exists(output) && @fs.read_file(output).text() == generated {
+  let generated = generate(@fs.read_text(input), input)
+  if @fs.exists(output) && @fs.read_text(output) == generated {
     return
   }
-  @fs.write_file(output, generated, create_mode=CreateOrTruncate)
+  @fs.write_text(output, generated, create_mode=CreateOrTruncate)
 }
 
 ///|
-async fn main {
+fn main {
   run_cli(@env.args()) catch {
     InvalidInput(message) => {
-      @stdio.stderr.write("\{message}\n")
+      @stdio.stderr.text.write("\{message}\n")
       @env.exit(1)
     }
     err => raise err

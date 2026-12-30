@@ -1,9 +1,9 @@
 ---
 import {
-  "moonbitlang/async@0.22.5",
-  "moonbitlang/async@0.22.5/fs",
-  "moonbitlang/async@0.22.5/process",
-  "moonbitlang/async@0.22.5/stdio",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/stdio",
   "moonbitlang/core/argparse",
   "moonbitlang/core/env",
   "moonbitlang/core/string",
@@ -30,15 +30,17 @@ let codegen_pin_files : Array[String] = [
 ///|
 async fn run(command : String, args : Array[String]) -> Unit {
   println("$ \{command} \{args.join(" ")}")
-  let code = @process.run(command, args)
-  guard code == 0 else {
-    raise Failed("Command failed (\{code}): \{command} \{args.join(" ")}")
+  let result = @process.run(command, args)
+  guard result.exit_code == 0 else {
+    raise Failed(
+      "Command failed (\{result.exit_code}): \{command} \{args.join(" ")}",
+    )
   }
 }
 
 ///|
 async fn read_text(path : String) -> String {
-  @fs.read_file(path).text().replace_all(old="\r\n", new="\n")
+  @fs.read_text(path).replace_all(old="\r\n", new="\n")
 }
 
 ///|
@@ -55,7 +57,7 @@ async fn set_version(module_dir : String, version : String) -> Unit {
       }
     })
     .join("\n")
-  @fs.write_file(path, text, create_mode=CreateOrTruncate)
+  @fs.write_text(path, text, create_mode=CreateOrTruncate)
 }
 
 ///|
@@ -72,7 +74,7 @@ async fn sync_engine_dependencies(version : String) -> Unit {
         .to_owned()
       })
       .join("\n")
-    @fs.write_file(path, text, create_mode=CreateOrTruncate)
+    @fs.write_text(path, text, create_mode=CreateOrTruncate)
   }
 }
 
@@ -91,7 +93,7 @@ async fn sync_codegen_pins(version : String) -> Unit {
     )
   }
   for (path, text) in changes {
-    @fs.write_file(path, text, create_mode=CreateOrTruncate)
+    @fs.write_text(path, text, create_mode=CreateOrTruncate)
   }
 }
 
@@ -103,11 +105,11 @@ async fn wait_for_codegen(version : String) -> Unit {
     "selene-codegen/main.mbt",
   ]
   for attempt in 0..<12 {
-    let (code, stdout, stderr) = @process.collect_output("moonx", args)
-    if code == 0 {
+    let result = @process.run("moonx", args, stdout=Collect, stderr=Collect)
+    if result.exit_code == 0 {
       return
     }
-    let output = stdout.text() + stderr.text()
+    let output = result.stdout_text() + result.stderr_text()
     guard output.contains("Prebuilt wasm asset does not exist") && attempt < 11 else {
       raise Failed(output)
     }
@@ -118,12 +120,15 @@ async fn wait_for_codegen(version : String) -> Unit {
 
 ///|
 async fn sync_generated_sources(version : String) -> Unit {
-  let (code, stdout, stderr) = @process.collect_output("git", [
-    "ls-files", "-z", "--", "*.mbt",
-  ])
-  guard code == 0 else { raise Failed(stderr.text()) }
-  let sources = stdout
-    .text()
+  let result = @process.run(
+    "git",
+    ["ls-files", "-z", "--", "*.mbt"],
+    stdout=Collect,
+    stderr=Collect,
+  )
+  guard result.exit_code == 0 else { raise Failed(result.stderr_text()) }
+  let sources = result
+    .stdout_text()
     .split("\u0000")
     .filter(s => !s.is_empty())
     .map(s => s.to_owned())
@@ -181,7 +186,7 @@ async fn publish_release(version : String) -> Unit {
 }
 
 ///|
-async fn main {
+fn main {
   let command = @argparse.Command(
     "moon run --target wasm publish.mbtx --",
     about="Publish a coordinated Selene release or a development codegen beta.",
@@ -194,7 +199,7 @@ async fn main {
   )
   let matches = command.parse() catch {
     err => {
-      @stdio.stderr.write(err.to_string())
+      @stdio.stderr.text.write(err.to_string())
       @env.exit(2)
     }
   }
@@ -203,7 +208,7 @@ async fn main {
   let valid = re"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta[1-9][0-9]*)?$"
   guard valid.execute(version) is Some(_) &&
     codegen_only == version.contains("-beta") else {
-    @stdio.stderr.write(
+    @stdio.stderr.text.write(
       "Use x.y.z for a stable release, or x.y.z-betaN with --codegen-only.\n",
     )
     @env.exit(2)
@@ -216,7 +221,7 @@ async fn main {
     }
   } catch {
     Failed(message) => {
-      @stdio.stderr.write("\{message}\n")
+      @stdio.stderr.text.write("\{message}\n")
       @env.exit(1)
     }
     err => raise err

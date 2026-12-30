@@ -104,11 +104,11 @@ test "ignores Selene markers in comments and strings" {
 ///|
 async test "checks missing and stale companions without writing files" {
   let dir = @fs.tmpdir(prefix="selene-codegen-test")
-  defer @fs.rmdir(dir, recursive=true)
+  defer @fs.remove(dir, recursive=true)
   let input = dir + "/state.mbt"
   let output = dir + "/state.g.mbt"
   let source = "#selene.component\npriv struct Position { x : Int }\n"
-  @fs.write_file(input, source, create_mode=CreateOrTruncate)
+  @fs.write_text(input, source, create_mode=CreateOrTruncate)
   let missing = try {
     check_source(input)
     false
@@ -120,10 +120,10 @@ async test "checks missing and stale companions without writing files" {
   assert_false(@fs.exists(output))
 
   let generated = generate(source, input)
-  @fs.write_file(output, generated, create_mode=CreateOrTruncate)
+  @fs.write_text(output, generated, create_mode=CreateOrTruncate)
   check_source(input)
   let stale = generated + "// stale\n"
-  @fs.write_file(output, stale, create_mode=CreateOrTruncate)
+  @fs.write_text(output, stale, create_mode=CreateOrTruncate)
   let rejected = try {
     check_source(input)
     false
@@ -133,5 +133,5 @@ async test "checks missing and stale companions without writing files" {
     err => raise err
   }
   assert_true(rejected)
-  assert_eq(@fs.read_file(output).text(), stale)
+  assert_eq(@fs.read_text(output), stale)
 }
