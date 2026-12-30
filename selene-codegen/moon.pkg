@@ -1,6 +1,6 @@
 import {
-  "moonbitlang/async/fs",
-  "moonbitlang/async/stdio",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/stdio",
   "moonbitlang/core/env",
   "moonbitlang/lexer",
   "moonbitlang/parser",
@@ -12,5 +12,5 @@ pkgtype(kind: "executable")
 supported_targets = "wasm"
 
 import {
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 } for "wbtest"

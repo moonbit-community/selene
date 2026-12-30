@@ -3,7 +3,6 @@ name = "Milky2018/selene_codegen"
 version = "0.40.0-beta3"
 
 import {
-  "moonbitlang/async@0.22.5",
   "moonbitlang/lexer@0.4.4",
   "moonbitlang/parser@0.4.9",
 }
