@@ -4,7 +4,7 @@ version = "0.39.1"
 
 import {
   "Milky2018/selene@0.39.1",
-  "Milky2018/moon_cosmic@0.3.9",
+  "Milky2018/moon_cosmic@0.3.11",
   "moonbit-community/js-ffi@0.4.3",
 }
 

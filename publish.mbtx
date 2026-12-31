@@ -190,11 +190,9 @@ fn main {
   let command = @argparse.Command(
     "moon run --target wasm publish.mbtx --",
     about="Publish a coordinated Selene release or a development codegen beta.",
-    flags=[
-      @argparse.FlagArg("codegen-only", about="Publish only a codegen beta."),
-    ],
+    flags=[FlagArg("codegen-only", about="Publish only a codegen beta.")],
     positionals=[
-      @argparse.PositionArg("version", num_args=@argparse.ValueRange::single()),
+      PositionArg("version", num_args=@argparse.ValueRange::single()),
     ],
   )
   let matches = command.parse() catch {

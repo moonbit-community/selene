@@ -130,7 +130,7 @@ async fn find_repo_root() -> String {
   let cwd = @env.current_dir().unwrap_or(".")
   let mut dir = @path.Path(@fs.realpath(cwd))
   for _ in 0..<8 {
-    let marker = (dir / @path.Path("selene-core/moon.mod")).to_string()
+    let marker = (dir / Path("selene-core/moon.mod")).to_string()
     if @fs.exists(marker) {
       return dir.to_string()
     }
@@ -158,12 +158,12 @@ fn extract_version(mod_text : String) -> String raise TestFailure {
 
 ///|
 fn ApiContext::manifest_path(self : ApiContext) -> String {
-  (@path.Path(self.consumer) / @path.Path("moon.pkg")).to_string()
+  (@path.Path(self.consumer) / Path("moon.pkg")).to_string()
 }
 
 ///|
 fn ApiContext::access_path(self : ApiContext) -> String {
-  (@path.Path(self.consumer) / @path.Path("access.mbt")).to_string()
+  (@path.Path(self.consumer) / Path("access.mbt")).to_string()
 }
 
 ///|
@@ -793,26 +793,26 @@ async fn run_suite(repo : String) -> Int32 {
   defer @fs.remove(root, recursive=true, allow_missing=true)
   let runner : Runner = { total: 0, failed: 0, }
   try {
-    let consumer = (@path.Path(root) / @path.Path("consumer")).to_string()
+    let consumer = (@path.Path(root) / Path("consumer")).to_string()
     @fs.mkdir(consumer, recursive=true, allow_existing=true)
-    let core_path = (@path.Path(repo) / @path.Path("selene-core")).to_string()
+    let core_path = (@path.Path(repo) / Path("selene-core")).to_string()
     let members : Json = @json.to_json([core_path, "./consumer"])
     @fs.write_text(
-      (@path.Path(root) / @path.Path("moon.work")).to_string(),
+      (@path.Path(root) / Path("moon.work")).to_string(),
       "members = \{members.stringify()}\n",
       create_mode=CreateOrTruncate,
     )
     let mod_text = @fs.read_text(
-      (@path.Path(repo) / @path.Path("selene-core/moon.mod")).to_string(),
+      (@path.Path(repo) / Path("selene-core/moon.mod")).to_string(),
     )
     let version = extract_version(mod_text)
     @fs.write_text(
-      (@path.Path(consumer) / @path.Path("moon.mod")).to_string(),
+      (@path.Path(consumer) / Path("moon.mod")).to_string(),
       "name = \"selene/api-test\"\nimport { \"Milky2018/selene@\{version}\" }\n",
       create_mode=CreateOrTruncate,
     )
     @fs.write_text(
-      (@path.Path(consumer) / @path.Path("moon.pkg")).to_string(),
+      (@path.Path(consumer) / Path("moon.pkg")).to_string(),
       "import { \"Milky2018/selene/ecs\" }\n",
       create_mode=CreateOrTruncate,
     )

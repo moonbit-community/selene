@@ -17,8 +17,8 @@ import {
   "Milky2018/selene/visibility",
   "Milky2018/xml",
   "gmlewis/base64",
-  "moonbit-community/flate/gzip",
-  "moonbit-community/flate/zlib",
+  "moonbitlang/core/compress/gzip",
+  "moonbitlang/core/compress/zlib",
   "moonbitlang/core/json",
   "moonbitlang/core/encoding/utf8" @encoding/utf8,
   "moonbitlang/core/math" @cmath,
@@ -26,6 +26,13 @@ import {
 }
 
 formatter(ignore: [ "ecs.g.mbt", "physics.g.mbt", "world.g.mbt" ])
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/compress/gzip",
+    "moonbitlang/core/compress/zlib",
+  ],
+)
 
 import {
   "Milky2018/selene/internal/ecs_test",

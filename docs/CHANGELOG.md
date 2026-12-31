@@ -64,6 +64,11 @@
 
 ### Changed
 
+- Decode Tiled gzip and zlib layers with MoonBit's standard library, removing
+  the deprecated `moonbit-community/flate` dependency.
+- Update WebGPU text rendering to use the constructors in `moon_cosmic` 0.3.11.
+  Its `moon_swash` 0.2.0 dependency no longer pulls in the deprecated `moon_yazi`.
+
 - Make `Commands::despawn` permanently remove an entity subtree and recycle its
   slots; replace recoverable destruction with deferred `disable` / `enable`.
   Activity is entity metadata and never changes component layouts.
@@ -274,6 +279,9 @@
   entities. Stopping playback preserves authored audio components.
 
 ### Fixed
+
+- Remove redundant package qualifiers from the release and API test scripts
+  when checking with `unnecessary_annotation` enabled.
 
 - Preserve importer initialization and hook order with deferred-only spawning.
   Build LDtk registration sprites from their initial project data, deduplicate

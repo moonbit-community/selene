@@ -109,12 +109,12 @@ fn text_cache_key(command : @render2d_types.TextDrawCommand2D) -> String {
 
 ///|
 fn prepare_cosmic_font(family : String, bytes : Bytes) -> Bool {
-  let system = @cosmic.FontSystem::new().load_font_data(bytes)
+  let system = @cosmic.FontSystem().load_font_data(bytes)
   let entries = system.fonts()
   guard entries.length() > 0 else { return false }
   cosmic_fonts[family] = {
     system,
-    swash: @cosmic.SwashCache::new(),
+    swash: SwashCache(),
     family: entries[0].family_name(),
   }
   cosmic_text_cache.clear()
@@ -131,13 +131,13 @@ fn measure_text_with_cosmic(
   if text == "" {
     return Some(Vec2(0.0, font_size))
   }
-  let metrics = @cosmic.Metrics::new(
+  let metrics = @cosmic.Metrics(
     Float::from_double(font_size),
     Float::from_double(font_size * 1.25),
   )
-  let attrs = @cosmic.Attrs::new().family(Name(font.family))
-  let attrs_list = @cosmic.AttrsList::new(attrs)
-  let buffer = @cosmic.Buffer::new(metrics)
+  let attrs = @cosmic.Attrs().family(Name(font.family))
+  let attrs_list = @cosmic.AttrsList(attrs)
+  let buffer = @cosmic.Buffer(metrics)
     .set_wrap(None)
     .set_text(text, attrs_list, Advanced)
     .set_size(None, None)
@@ -173,13 +173,13 @@ fn rasterize_with_cosmic(
   } else {
     command.style.size
   }
-  let metrics = @cosmic.Metrics::new(
+  let metrics = @cosmic.Metrics(
     Float::from_double(font_size),
     Float::from_double(font_size * 1.25),
   )
-  let attrs = @cosmic.Attrs::new().family(Name(font.family))
-  let attrs_list = @cosmic.AttrsList::new(attrs)
-  let buffer = @cosmic.Buffer::new(metrics)
+  let attrs = @cosmic.Attrs().family(Name(font.family))
+  let attrs_list = @cosmic.AttrsList(attrs)
+  let buffer = @cosmic.Buffer(metrics)
     .set_wrap(None)
     .set_text(command.text, attrs_list, Advanced)
     .set_size(None, None)

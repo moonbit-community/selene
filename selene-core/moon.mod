@@ -6,7 +6,6 @@ import {
   "Milky2018/moon_rapier@0.5.2",
   "Milky2018/moon_accesskit@0.4.3",
   "Milky2018/xml@0.6.1",
-  "moonbit-community/flate@0.10.0",
   "gmlewis/base64@0.16.14",
   "Milky2018/zstd@0.1.4",
   "Milky2018/chicle@0.6.3",
